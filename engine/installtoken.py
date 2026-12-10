@@ -41,7 +41,7 @@ INSTALL_FILE = 'install.json'                         # in the data folder: this
 TOKEN_FILE = 'install-token.json'                     # the per-install token and the shared token it was issued against
 # The enrolment endpoint. Pointed at the pool coordinator by default; overridable for tests. With no URL, enrol is off
 # and the build simply keeps using the shared token (migration).
-ENROLL_URL = os.environ.get('SAVEGARAGE_POOL_ENROLL_URL')
+ENROLL_URL = os.environ.get('WOCKSTAR_POOL_ENROLL_URL')
 NOWIN = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
@@ -132,7 +132,7 @@ class TokenProvider:
     token, else the shared token itself (migration). Stateless beyond the data folder; cheap to make per request.
 
     shared: the release token (relayworker.load_token()), the bootstrap credential and today's signing key.
-    data_dir: Save Garage's data folder, where the install id and per-install token live (mode 600).
+    data_dir: Wockstar's data folder, where the install id and per-install token live (mode 600).
 
     A build with no shared token (a source build or fork) has no Signer at all: available() is False and the pool and
     relay stay off for it, exactly as the shared-token gate does today."""

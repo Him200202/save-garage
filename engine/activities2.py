@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Activity lines of the 100% checklist (Save Garage feature module): races, race challenges, shooting ranges, video
+"""Activity lines of the 100% checklist (Wockstar feature module): races, race challenges, shooting ranges, video
 games, pool, mini golf, drone time trials and Bret's target decks. Hoops are in hoops.py, vehicles in
 vehicles_compendium.py.
 
@@ -127,7 +127,7 @@ THE MEDAL SCALE (highestmedal, u8; shooting ranges and race challenges share it)
               shootingrange{bronze,silver,gold}medals 42 each and totalmedals 126 = 42 x 3 (Griffin 54 = 18 x 3,
               Rodgers 72 = 24 x 3, matching the Rodgers page's 'MEDALS 0 / 72'). Every other highestmedal row holds
               0 or 1, in VIC and in all of the owner's saves; VIC's 125 at 1 are the missions passed and its one flown
-              drone route (highestmedal.-/air_drone). So gold is 4, not 3: Save Garage 1.36 and
+              drone route (highestmedal.-/air_drone). So gold is 4, not 3: Wockstar 1.36 and
               earlier wrote 3 (silver) while counting gold. read() counts those rows as silver, and 'full' raises them
               to 4 and the counters to their recount without counting them twice.
 
@@ -188,10 +188,10 @@ SHOOTING RANGE RECORDS (ContentPools ba7a26ca, 1.51.0; from pull request #128 by
               as on the range". In the same test the reward gun did NOT unlock at first ("but the gun isn't unlocked"):
               one range (Cops and Robbers, Rodgers) had no pool in his save, so it was skipped. Once he completed that
               range in the game, the gun came ("I completed the cops and robbers, and it unlocked the gun", #117, 6 Dec
-              2026), so the golds Save Garage wrote count towards it. The silver and gold finishes then unlocked in the game once he
+              2026), so the golds Wockstar wrote count towards it. The silver and gold finishes then unlocked in the game once he
               started and failed a challenge at each range ("If the wraps aren't unlocked, you just need to go and fail a
               challenge at each range", #117, 6 Dec 2026): the game hands them out itself, nothing written for them.
-              .88888 (PS5, Discord, 6 Dec 2026) confirms the map icons: after Save Garage's golds every course shows a
+              .88888 (PS5, Discord, 6 Dec 2026) confirms the map icons: after Wockstar's golds every course shows a
               gold medal on the map (3-Point Range: Beginner, Intermediate and Advanced), while the gun shop still had
               the Griffin exclusive Pocketblast DSG locked ("Get gold in all Griffin ranges"). So the page says: the
               range rewards (the exclusive guns and the silver and gold finishes) unlock in the game once a challenge
@@ -204,7 +204,7 @@ SHOOTING RANGE RECORDS (ContentPools ba7a26ca, 1.51.0; from pull request #128 by
                 so a save played on after an earlier edit gets the courses of the ranges opened meanwhile; a range never
                 opened still has no pool, and nothing can be written for it until it is opened in the game.
               * Map icons: in the two independent game-written gold saves (VIC, saves/SARC0001) all 12 pools hold every
-                course's pairs, while Save Garage's gold saves hold 0 to 3 pools without pairs; no other range-keyed
+                course's pairs, while Wockstar's gold saves hold 0 to 3 pools without pairs; no other range-keyed
                 difference was found (Discovery, ScriptContentPersistent). Settled: with the pairs written (1.51.0's
                 Apply again) the map shows gold on a PS5 (sauronshotdogs, #117, 6 Dec 2026; .88888, Discord, 6 Dec
                 2026: gold medal icons on every course).
@@ -269,7 +269,7 @@ DRONE TIME TRIALS COMPLETED 0/42 (drones; the page writes 'full', TESTED ON A PS
   writes      found = true; completionstate 3 where lower (bits added); attempts >= 1; routescompleted per venue and the two
               story counters raised to the recount of found venues and completed routes (never lowered, so a counter
               an earlier 'counter' pick filled is not added to); the routes' pool pairs (above). Best times are left at
-              0 (no par times are known, and Save Garage doesn't make up times). The venue fees as paid:
+              0 (no par times are known, and Wockstar doesn't make up times). The venue fees as paid:
               unlock_story000_drone_racing_payment_<venue>_paid -> state | 2 for the 14 venues (THE UNLOCK LISTS).
   limits      the next route opens only after the one before was flown under its par time (a player's test with
               invented best times kept route B locked), and the trophy (Top Fun, 'Win a drone race at each Top Fun
@@ -315,7 +315,7 @@ THE UNLOCK LISTS (CodeSaveBlocks 6df5d2cf / 7f587594, read with weaponunlocks._l
   checked     on merge of pull request #97 (Flailes), against the owner's saves: all 32 entries are in the lists of
               every save, only ever at 0 or 2; the game raised the race series from 1 to 4 of 5 and the race
               challenges from 1 to 7 of 9 at once between two early saves; the arcade entries of the two games played are 2 and the two never played 0 in every
-              game-written save; a save Save Garage marked at 'full' had Bang For Your Buck and Time Jackers Rewind
+              game-written save; a save Wockstar marked at 'full' had Bang For Your Buck and Time Jackers Rewind
               started with their entries still 0 (the locked menu this fixes); the VIC 100% save has all 32 at 2 and
               unlock_racing_others at 0.
 
@@ -335,7 +335,7 @@ EXTRAS (choice['extras']: off unless named)
   pooltables      tablecompleted.<table> at the 17 tables; all 17 were false in a save with 6 tables played.
   golfchallenges  coursecompleted and <81ec0283> for dinogolf, leaflinksgolf and mounthailesgolf.
   eris            challengescompleted.basketball (bool): the basketball page's Eris challenge.
-  gamestats       invented play times, kills, shots and earnings. Save Garage doesn't make up stats.
+  gamestats       invented play times, kills, shots and earnings. Wockstar doesn't make up stats.
   never written   map entries of activities (Discovery FlagState 0xC0 and a Discovered name for golf, races, trials,
                   stunt routes, pool tables and drone venues): a PS5 load reset them to 0x80 and dropped the names.
                   1.51.0, pull request #128 (NexusRisen): 63 activity blips (13 ranges, 13 race trials, 7 race hubs,

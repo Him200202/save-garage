@@ -19,7 +19,7 @@ in records are configuration parts: the GTA+ Elegy's, a Buzzard's, an Airgator's
 shop. The game does build three configurations of the '88 Comet with it: these are offered whole, as the standouts are.
 
 WHAT IS CHECKED, PER LOOK (LOOKS below names each one by hand: model, configuration number, label)
-  * the model is in garagedata.MODELS and Save Garage has its stock build under joaat(<model>_base_spec)
+  * the model is in garagedata.MODELS and Wockstar has its stock build under joaat(<model>_base_spec)
     (garagestock), which gives the spec and item the look is written under;
   * the configuration holds the body_kit part it is offered for (a part of the model in slot body_kit);
   * the stock build is the model's configuration 0 less the marker and the tracker words, part for part (so a
@@ -27,7 +27,7 @@ WHAT IS CHECKED, PER LOOK (LOOKS below names each one by hand: model, configurat
   * no repeated part, no '_dmg_' part.
 WHAT IS WRITTEN: the configuration's parts in the game's order (a named part as joaat(<name>), an unnamed one its hash)
 less the marker 0x41c9fac3 and the tracker words; no rows (the model's stock build has none); preset 0 in the row (no
-game preset names a configuration). Each look is keyed by Save Garage's own id, joaat("<model>_config_<n>"), and has the
+game preset names a configuration). Each look is keyed by Wockstar's own id, joaat("<model>_config_<n>"), and has the
 standout recipe's shape and checksum, so garage._standout_build checks it the same way.
 """
 import json
@@ -104,7 +104,7 @@ def render(looks):
          'What is checked and left out is in tools/gen_garagelooks.py.',
          '',
          'LOOKS: {(model, key): recipe}, in the standout recipes\' shape (standoutdata.RECIPES) and checked the same way;',
-         'key = joaat("<model>_config_<n>"), Save Garage\'s own id. CONFIG: {(model, key): the game\'s configuration number},',
+         'key = joaat("<model>_config_<n>"), Wockstar\'s own id. CONFIG: {(model, key): the game\'s configuration number},',
          'what the 3D view shows. NOTE: what the look has. BODY_KIT: its part in the body_kit slot."""',
          '', 'LOOKS = {']
     for x in looks:

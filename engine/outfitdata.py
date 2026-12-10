@@ -72,7 +72,7 @@ SHOWN_LABELS: every label an outfit here carries that isn't a mission title (OWN
   two.
 NAMES: garment -> name, found by a hash search (joaat), for garments the item catalogue doesn't name.
   28 of them (1.49.0, added by hand: put them back after a regeneration) are names gta6-hash-database holds for
-  costume pieces and catalogue items Save Garage had no name for: 27 from Save Garage 1.48.0's searches (GTA VI
+  costume pieces and catalogue items Wockstar had no name for: 27 from Wockstar 1.48.0's searches (GTA VI
   Explorer's model names of the outfit pieces, and the decoy-checked name search), and c04b24aa, found via GTA VI
   Explorer (six.mics.dev) by Mic Scripts. Each is joaat-checked (tests/test_outfits.py).
 TYPES: garment type -> words, for the types in NAMES that itemcatalog.TYPES lacks.

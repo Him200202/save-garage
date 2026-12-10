@@ -1,4 +1,4 @@
-"""trophydata: the trophy list, and that every settable trophy maps only to edits Save Garage already has (a Completion
+"""trophydata: the trophy list, and that every settable trophy maps only to edits Wockstar already has (a Completion
 checklist line the UI can pick, the stunt edits, or the map reveal) - nothing invents a save write. Also checks the UI
 and the data agree (the line keys the UI can pick, and the "can't set it here" reason kinds)."""
 import os
@@ -174,11 +174,11 @@ class TrophyData(unittest.TestCase):
         self.assertEqual(out['vice_got_a_price']['reason'], 'platinum')
 
 
-# An optional check against a real decrypted save, when SAVEGARAGE_REAL_SAVE points at one (kept out of the repo).
-REAL = os.environ.get('SAVEGARAGE_REAL_SAVE')
+# An optional check against a real decrypted save, when WOCKSTAR_REAL_SAVE points at one (kept out of the repo).
+REAL = os.environ.get('WOCKSTAR_REAL_SAVE')
 
 
-@unittest.skipUnless(REAL and os.path.isfile(REAL), 'set SAVEGARAGE_REAL_SAVE to a decrypted save to run this')
+@unittest.skipUnless(REAL and os.path.isfile(REAL), 'set WOCKSTAR_REAL_SAVE to a decrypted save to run this')
 class TrophyDataRealSave(unittest.TestCase):
     def test_read_a_real_save(self):
         out = trophydata.read(open(REAL, 'rb').read())

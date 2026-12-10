@@ -1,9 +1,9 @@
 """Xbox-format saves (engine/xboxsave.py, EXPERIMENTAL, not tested on an Xbox yet).
 
 Every save here is made up and every key value is made up: the values that decrypt the game's saves are never part of
-Save Garage. RealSaves runs the same checks on real decrypted PS5 saves and the real values when both are given:
+Wockstar. RealSaves runs the same checks on real decrypted PS5 saves and the real values when both are given:
 
-  SAVEGARAGE_XBOX_KEYS=<the key file>  SAVEGARAGE_XBOX_TESTDATA=<a folder of decrypted slot folders>  [SAVEGARAGE_XBOX_LIMIT=n]
+  WOCKSTAR_XBOX_KEYS=<the key file>  WOCKSTAR_XBOX_TESTDATA=<a folder of decrypted slot folders>  [WOCKSTAR_XBOX_LIMIT=n]
 """
 import pathlib
 import sys
@@ -341,11 +341,11 @@ class EditsOnAnXboxSave(unittest.TestCase):
 
 
 def _real():
-    keys, root = os.environ.get('SAVEGARAGE_XBOX_KEYS'), os.environ.get('SAVEGARAGE_XBOX_TESTDATA')
+    keys, root = os.environ.get('WOCKSTAR_XBOX_KEYS'), os.environ.get('WOCKSTAR_XBOX_TESTDATA')
     return (keys, root) if keys and root and os.path.isfile(keys) and os.path.isdir(root) else None
 
 
-@unittest.skipUnless(_real(), 'real saves: set SAVEGARAGE_XBOX_KEYS and SAVEGARAGE_XBOX_TESTDATA')
+@unittest.skipUnless(_real(), 'real saves: set WOCKSTAR_XBOX_KEYS and WOCKSTAR_XBOX_TESTDATA')
 class RealSaves(unittest.TestCase):
     """The game's own containers (in GarlicSaves' chives.dat) against the JSAV GarlicSaves decrypted next to them."""
 
@@ -360,7 +360,7 @@ class RealSaves(unittest.TestCase):
             inner = 'memory.dat' if base == 'sdimg_sce_sdmemory' else base.replace('sdimg_SAVEDATA', '')
             if base.startswith('sdimg_') and 'chives.dat' in files and inner in files:
                 cls.slots.append((d, inner))
-        cls.slots = cls.slots[:int(os.environ.get('SAVEGARAGE_XBOX_LIMIT') or 3)]
+        cls.slots = cls.slots[:int(os.environ.get('WOCKSTAR_XBOX_LIMIT') or 3)]
 
     def load(self, d, inner):
         with open(os.path.join(d, 'chives.dat'), 'rb') as f:

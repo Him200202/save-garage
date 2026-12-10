@@ -3,7 +3,7 @@
 # The ASAV container code here (the header and its checksum, the integrity trailer, the LZ4 block decoder, the
 # PS5/Xbox conversion and the Xbox "Save Game Header") is ported from gta6-ps5-to-victory by Noamb15
 # (https://github.com/Noamb15/gta6-ps5-to-victory, src/asav.rs and src/victory.rs at commit a930de4), under the MIT
-# License, whose notice follows. The rest is Save Garage's own. See CREDITS.md.
+# License, whose notice follows. The rest is Wockstar's own. See CREDITS.md.
 #
 #   Copyright (c) 2026 Noamb15
 #
@@ -62,7 +62,7 @@ On Xbox the game keeps each slot in a connected-storage container named after th
 How a real console stores and syncs these is the console's business: there is no public way to copy them to or from
 a retail Xbox Series console (docs/API.md, "Xbox saves"). Nothing here depends on any particular PC program.
 
-The key, the counter start and the two trailer states are not part of Save Garage: they are read from a file the user
+The key, the counter start and the two trailer states are not part of Wockstar: they are read from a file the user
 gives (parse_keys) and must match KEYS_FINGERPRINT, a SHA-256 of them that reveals nothing about them. Everything
 that doesn't need them (detect, the header, the checksum, the Save Game Header) works without them.
 """
@@ -171,18 +171,18 @@ def check_story_header(h, raw_len=None, sizes=True):
 
 
 def name_for(slot):
-    """The file name Save Garage gives a slot's JSAV elsewhere: SARCnnnn for a manual save, memory.dat for the
+    """The file name Wockstar gives a slot's JSAV elsewhere: SARCnnnn for a manual save, memory.dat for the
     Autosave (docs/API.md, the local files of pull request #34)."""
     return 'memory.dat' if slot == AUTOSAVE_SLOT else slot
 
 
-# ---------------------------------------------------------------- the key material (never part of Save Garage)
+# ---------------------------------------------------------------- the key material (never part of Wockstar)
 Keys = namedtuple('Keys', 'key counter inner outer')
 # SHA-256 of b'save-garage xbox keys v1\0' + key + counter + inner and outer as big-endian words: what the values
 # that decrypt the game's saves must give. It can't be turned back into them.
 KEYS_FINGERPRINT = 'b988fa760a79070220eefecbf274a5fc549f49d4d983a1d54cb6ac878ec09ebb'
 # Where the values are published: gta6_save_tool.py of alfizari's GTA-6-Save-decrypt at one commit, the file
-# gta6-ps5-to-victory reads them from (src/params.rs). It has no licence, so Save Garage never ships it or any part
+# gta6-ps5-to-victory reads them from (src/params.rs). It has no licence, so Wockstar never ships it or any part
 # of it; parse_keys only reads four values out of a copy the user gives, and never runs it.
 KEYS_SOURCE_URL = ('https://raw.githubusercontent.com/alfizari/GTA-6-Save-decrypt/'
                    'ea3b8f4b83cd50c49c253016258994c5e912d7a9/gta6_save_tool.py')
@@ -235,7 +235,7 @@ def parse_keys(data, verify=True):
 
 
 def keys_json(keys):
-    """The values as Save Garage keeps them in its data folder (written only by the user's own action)."""
+    """The values as Wockstar keeps them in its data folder (written only by the user's own action)."""
     return json.dumps({'key': keys.key.hex(), 'counter': keys.counter.hex(), 'inner': ['%08x' % w for w in keys.inner],
                        'outer': ['%08x' % w for w in keys.outer], 'fingerprint': keys_fingerprint(keys)}, indent=1)
 
@@ -426,7 +426,7 @@ def lz4_compress(src):
 
 # ---------------------------------------------------------------- the JSAV inside
 def check_jsav(b):
-    """Refuse a JSAV Save Garage couldn't read the way the game wrote it: version 3, an index whose every entry points
+    """Refuse a JSAV Wockstar couldn't read the way the game wrote it: version 3, an index whose every entry points
     at a JSON section of its own hash, and the body around them valid JSON with as many blocks as the index says.
     Returns (code blocks, script blocks)."""
     if len(b) < 16 or b[:4] != b'JSAV':

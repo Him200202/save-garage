@@ -4,7 +4,7 @@ game's item database and English text (the owner's game files, read at run time)
 
 GAME_ITEMS: every garment and cosmetic id in the game's item database (6311): each is in itemcatalog.ITEMS (some of them
   added from the item database, tag itemdb) or in NOT_OFFERED (tests/test_wardrobe_names.py checks it).
-NOT_OFFERED: id -> [the game's name or None, 'garment' or 'cosmetic', who ('L', 'J', 'LJ' or ''), why Save Garage
+NOT_OFFERED: id -> [the game's name or None, 'garment' or 'cosmetic', who ('L', 'J', 'LJ' or ''), why Wockstar
   doesn't offer it]. Display only. Reasons: the item database gives it no character 1005; no name in the game's text 135; the item database gives it several slots 14; a PS5 showed it hiding a saved outfit 2.
 """
 GAME_ITEMS = frozenset("""

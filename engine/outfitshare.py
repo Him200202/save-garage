@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Outfit share codes and outfit files (Save Garage feature module, the Outfit editor's Share, 1.52.0): one saved
+"""Outfit share codes and outfit files (Wockstar feature module, the Outfit editor's Share, 1.52.0): one saved
 outfit as a short text code to paste in a chat, or one or more outfits as a small .sgoutfit.json file. A player asked
 to "share outfits via codes or through files". The page makes codes and files itself (ui/outfitshare.js, the same
 format); this module reads them for POST /api/outfit-editor/import and the tests, and can make them too. Nothing here

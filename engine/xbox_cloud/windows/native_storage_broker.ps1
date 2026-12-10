@@ -1,6 +1,6 @@
 # Own-user protected IPC. Native credentials stay inside the Xbox package process.
 # Signs and sends only: GETs of this account's Title Hub history, and requests under GTA VI's Connected Storage for this
-# account. Exits when Save Garage closes the pipe, or after a minute if nothing connects.
+# account. Exits when Wockstar closes the pipe, or after a minute if nothing connects.
 param([Parameter(Mandatory=$true)][ValidatePattern('^[^"\r\n]+$')][string]$Metadata,
       [Parameter(Mandatory=$true)][ValidatePattern('^XboxSaveTransfer-[0-9a-f]{32}$')][string]$PipeName,
       [Parameter(Mandatory=$true)][ValidatePattern('^[^"\r\n]+$')][string]$ReadyFile)
@@ -120,7 +120,7 @@ function Send-Native([string]$method, [string]$url, $headers, [byte[]]$body, [bo
 }
 # The first signed request: Xbox Live has to accept the Xbox app's sign-in for this account. A refused one (401, 403) is
 # asked again with a new token, a busy service (429, 5xx) or a dropped connection after a pause, all within ~25 s so
-# Save Garage's wait for the broker still covers it. The status and Xbox's own error number (x-err) go into the state
+# Wockstar's wait for the broker still covers it. The status and Xbox's own error number (x-err) go into the state
 # file, so a report says which it was (#160: only "Native server profile verification failed" was known).
 function Confirm-ServerProfile([string]$url) {
     $headers = [pscustomobject]@{ 'x-xbl-contract-version' = '2' }
@@ -198,9 +198,9 @@ try {
     $state.gamertag = [string]$user.Gamertag
     $state.server_profile_verified = $true
     Save-State
-    # Never wait forever: if Save Garage stopped before connecting, stop too.
+    # Never wait forever: if Wockstar stopped before connecting, stop too.
     $connecting = $pipe.WaitForConnectionAsync()
-    if (-not $connecting.Wait(60000)) { throw 'Save Garage did not connect to the broker' }
+    if (-not $connecting.Wait(60000)) { throw 'Wockstar did not connect to the broker' }
     $reader = [IO.StreamReader]::new($pipe, [Text.UTF8Encoding]::new($false), $false, 65536, $true)
     $writer = [IO.StreamWriter]::new($pipe, [Text.UTF8Encoding]::new($false), 65536, $true)
     $writer.AutoFlush = $true
@@ -238,7 +238,7 @@ try {
     $state.errorLine = $_.InvocationInfo.ScriptLineNumber
     try { $state.arch = Get-ArchReport } catch {}
     if ($state.stage -eq 'ProfileCheck' -and $script:requestStage) { $state.requestStage = $script:requestStage }
-    # Only this script's own reasons are copied (they name no account), so Save Garage can say what to do.
+    # Only this script's own reasons are copied (they name no account), so Wockstar can say what to do.
     $knownReasons = @('No Xbox app account is signed in', 'Native server profile verification failed', 'Selected Xbox app account mismatch',
                       'Native profile identity mismatch', 'Native authentication timed out')
     if ($knownReasons -contains [string]$deep.Message) { $state.reason = [string]$deep.Message }
@@ -247,5 +247,5 @@ try {
     if ($null -ne $client) { $client.Dispose() }
     if ($null -ne $manager) { try { $manager.Dispose() } catch {} }
     $state.complete = $true
-    try { Save-State } catch {}   # Save Garage may already have removed the session folder
+    try { Save-State } catch {}   # Wockstar may already have removed the session folder
 }

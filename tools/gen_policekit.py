@@ -20,7 +20,7 @@ WHAT THE GAME DATA SAYS (7 Dec 2026, Xbox build 1.0.2.1 files, what the 1.54.0 r
     vehicleTags). Every <model>_police_spec has the tag POLICE and the siren sound slot (SIREN_SLOT 6bb95519, the parts
     of _common/siren_sfx.zmt, each with one audio feature); no base spec has either, except the Ambulance's. The
     police spec's parts are one per slot: the police scanner (bae6a806), the radio (4fd248b1), the siren sound part
-    (e98f6ca0 on most cars), the police chassis, livery and light set. The two "police markers" Save Garage has named
+    (e98f6ca0 on most cars), the police chassis, livery and light set. The two "police markers" Wockstar has named
     patrol cars by since 1.45.0 (garagepolice.POLICE_MARKERS) are the scanner and the siren sound part.
   * A police car's DEPARTMENT is a variation record (fc1c7000) of the police spec whose Required tags are 6e2b96df and
     the department's tag, with sub-variations (no Required tags) sharing its parent tag. Each one fills the Livery
@@ -36,7 +36,7 @@ WHAT THE GAME DATA SAYS (7 Dec 2026, Xbox build 1.0.2.1 files, what the 1.54.0 r
     Patrol's set (870403ea) is the one whose siren patterns are blue (80 % of its red, blue and amber lamp steps, the
     main siren patterns 85 to 100 %); the other police sets are about half red, half blue, and two work sets are
     amber. So "blue only, as on LHP cars" is that light set part.
-Only land models a garage holds and that have police looks or configurations in Save Garage are written (MODELS).
+Only land models a garage holds and that have police looks or configurations in Wockstar are written (MODELS).
 """
 import json
 import pathlib
@@ -185,7 +185,7 @@ def build(vi_dir, common_dir, vehicles_json):
                         liveries.setdefault(w, set()).add(dept)
                     elif s['slot'] & M32 == LIGHTS_SLOT:
                         lights.setdefault(w, set()).add(dept)
-        # the model's emergency configurations (the cars Save Garage's police variants are) add theirs
+        # the model's emergency configurations (the cars Wockstar's police variants are) add theirs
         for i, c in enumerate(vj[m]['configurations']):
             lp = c.get('light_patterns') or []
             pat = vj[m].get('lights', {}).get('patterns', {})

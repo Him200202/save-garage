@@ -1,4 +1,4 @@
-"""SAVEGARAGE_LIFELINE=stdin (docs/API.md, the desktop apps): the engine ends when the app that started it is gone, which
+"""WOCKSTAR_LIFELINE=stdin (docs/API.md, the desktop apps): the engine ends when the app that started it is gone, which
 closes the other end of the engine's standard input. Runs the real lifeline_watch in a child process; no network."""
 import os
 from pathlib import Path
@@ -13,7 +13,7 @@ PATHS = [str(ROOT / 'engine'), str(ROOT / 'vendor')]
 class LifelineTests(unittest.TestCase):
     def start(self, code):
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
-        env.pop('SAVEGARAGE_DESKTOP', None)
+        env.pop('WOCKSTAR_DESKTOP', None)
         return subprocess.Popen([sys.executable, '-c', 'import sys; sys.path[:0] = %r; ' % PATHS + code],
                                 stdin=subprocess.PIPE, env=env)
 
@@ -46,7 +46,7 @@ class LifelineTests(unittest.TestCase):
         sys.path[:0] = PATHS
         import app
         src = inspect.getsource(app.main)
-        self.assertIn("SAVEGARAGE_LIFELINE", src)
+        self.assertIn("WOCKSTAR_LIFELINE", src)
         self.assertLess(src.index('lifeline_watch'), src.index('idle_watch'))
 
 

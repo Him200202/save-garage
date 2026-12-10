@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Vehicle share codes and vehicle files (Save Garage feature module, the Garage's Share and Import a shared car;
+"""Vehicle share codes and vehicle files (Wockstar feature module, the Garage's Share and Import a shared car;
 EXPERIMENTAL, two cars tested on one PS5: see TESTED): one parked car as a text code to paste in a chat, or several as a
 .sgvehicle.json file. Modelled on the outfit share codes (outfitshare.py, docs/outfit-share.md); docs/vehicle-share.md has the format
 for other tools. Nothing here writes a save: a shared car goes in through the Garage's normal edit (garage.apply,
@@ -25,9 +25,9 @@ THE CODE: SGV1-<base64url>
   base64url (RFC 4648 section 5, no padding) of a big-endian bit string, zero-padded to a byte, then the CRC-32 (zlib)
   of b'SGV1' + those bytes, 4 bytes. docs/vehicle-share.md has the bit layout. Known part words, items and slot suffixes
   are indices into the frozen tables of vehicleshare_data.py; unknown ones are written whole (raw 32 bits), so every car
-  has a code, known parts only make it shorter. The words can be written as the changes from a build Save Garage has
+  has a code, known parts only make it shorter. The words can be written as the changes from a build Wockstar has
   (a stock build, a donor record, a standout or look: BASES), with a 16-bit fingerprint of that build, when that is
-  shorter. A code made from a build a later Save Garage no longer has the same way is refused (share_base_changed),
+  shorter. A code made from a build a later Wockstar no longer has the same way is refused (share_base_changed),
   never read wrongly.
 
 THE FILE: <name>.sgvehicle.json
@@ -38,16 +38,16 @@ UNTRUSTED INPUT (codes and files come from other people)
   Read strictly: a size limit first, only the fields above, hashes as exactly 8 hex digits, at most 1,024 words and 256
   rows, no 0 or ffffffff word, each word once, each row slot once and no garage or property slot, quantities 1 to
   65,535, a name only from the game's 119 words, a plate only in the game's characters.
-  catalogue_check() then holds the car against Save Garage's catalogue (a row under the car must be a car's own row:
+  catalogue_check() then holds the car against Wockstar's catalogue (a row under the car must be a car's own row:
   ROWS UNDER A CAR at _rows_check) and preview() and the Garage edit against the save it would go into.
 
 REFUSED (FeatureError, .detail says more where it helps)
   share_empty, share_too_long, share_not_code, share_outfit_code (an outfit code: Outfit editor's Import), share_version,
   share_checksum (a character wrong or missing), share_bad_code (the checksum adds up but what is in it isn't a car),
-  share_bad_file, share_too_big, share_base_changed (made from a build this Save Garage has differently),
+  share_bad_file, share_too_big, share_base_changed (made from a build this Wockstar has differently),
   share_unknown_model, model_held_back, share_edition_car (an edition car: the Garage's Edition cars add those),
   share_edition_missing (a car of an edition this save doesn't have), share_tracker (a tracker word or row),
-  share_wrong_part (a body part Save Garage knows only for other models, or another model's part slot),
+  share_wrong_part (a body part Wockstar knows only for other models, or another model's part slot),
   share_foreign_row (a row under the car that is no car's: quantity not 1, a catalogue item or slot, another vehicle,
   a trunk or registration row that isn't one; ROWS UNDER A CAR at _rows_check).
   Export: stale_item (no car with that key), share_not_parked (not in a garage spot: out in the world, a personal or
@@ -207,7 +207,7 @@ def _gamma_bits(n):
 
 # ---------------------------------------------------------------- the builds a code's words can be written against
 def bases(mh):
-    """[(kind, key, words)] of the builds Save Garage has for a model, in a fixed order: its garagestock build, its
+    """[(kind, key, words)] of the builds Wockstar has for a model, in a fixed order: its garagestock build, its
     garagedata donor, its standout recipes and game configuration looks (key: the preset or look id)."""
     out = []
     d = gs.STOCK.get(mh)
@@ -771,7 +771,7 @@ def has_edition(v, edition):
 
 
 def catalogue_check(car):
-    """What Save Garage's catalogue says about a car dict (no save needed): raises the first refusal, else returns
+    """What Wockstar's catalogue says about a car dict (no save needed): raises the first refusal, else returns
     {'model', 'label', 'variant', 'notes': [...]}."""
     mh = int(car['model'], 16)
     m = g.MODELS.get(mh)

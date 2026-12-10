@@ -1,9 +1,9 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Apply again: the Completion lines a save already reads as done where the same pick would still change the save
-(Save Garage feature module, GET /api/completion/reapply). Nothing here writes a save.
+(Wockstar feature module, GET /api/completion/reapply). Nothing here writes a save.
 
 WHY
-  A save completed by an older Save Garage misses what later versions write for the same pick: the hoop map categories
+  A save completed by an older Wockstar misses what later versions write for the same pick: the hoop map categories
   (pull request #96), the activity menu unlocks (#97) and the stunt county counters (#101), for example. The line's
   counter already reads full, so the page showed it as Done, with nothing to click to write the rest.
 

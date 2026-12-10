@@ -10,7 +10,7 @@ How each finding is known:
   some of them edited before the game saved them again).
 - **Data:** read from the game's own data files (the body-shape preset table and `pedbodytypes.meta`).
 - **PS5 (someasshole):** reported from a PS5 test in someasshole's TwistIt research notes (read as data only, not
-  checked by Save Garage).
+  checked by Wockstar).
 - **Guess:** fits what was seen, not shown.
 
 ## The values that move with strength
@@ -33,7 +33,7 @@ Each character has four places that change when strength does:
   Both characters reach 100 at their own top: Jason has four strength levels, Lucia five. The 12 records that break the
   level rule are all edits. Seven are the mega save and its copies (strength 4 with `$0x98a91935` at 12; Lucia's slot
   29 at 90, Jason's at 100), and they keep the `$0x98a91935` rule. The other five break both rules: Jason with
-  `$0x98a91935` at 16, past his scale (Save Garage edits), where slot 29 is 100, 100, 60, 40 and 40.
+  `$0x98a91935` at 16, past his scale (Wockstar edits), where slot 29 is 100, 100, 60, 40 and 40.
 - **Save:** one playthrough has three game-written steps with nothing edited: Lucia at 0, then set to 4 by the story,
   then taken down to 2 by the game. Across those steps only these values rise and then fall with her strength: the
   level (0, 4, 2), `$0x98a91935` (1, 16, 8), the stats `currentlevel.muscle` (0, 4, 2), slot 29 (40, 100, 80) and her
@@ -50,7 +50,7 @@ Each character has four places that change when strength does:
   writing it alone would most likely be undone on the next save.
 
 So in the edited save that matches the report (Lucia at strength 4 with `$0x98a91935` 12 and slot 29 at 90; Jason at 4
-with 12 and 100), Jason holds the top of his scale and Lucia the value of her level 3. Save Garage 1.50.0 sets
+with 12 and 100), Jason holds the top of his scale and Lucia the value of her level 3. Wockstar 1.50.0 sets
 `$0x98a91935` to 16 (the start of level 4) whenever it writes Lucia's strength 4 (`levels.apply`), and it doesn't
 write slot 29. The World tab doesn't offer that on such a save, though: she already shows level 4 there, so there is
 nothing to choose, and the level would have to go to 3 and back to 4 in two edits. Whether that is worth a fix
@@ -96,7 +96,7 @@ some of them.
   strength has its points). They agree in all 184 records of the 92 distinct saves, and currentlevel = ups - downs.
   The game writes 0 and 1 (one record at 1, 35 records where the weight went up once and back down).
 - **Save:** `$0x98a91935` = 4 x strength + weight: 0, 4, 8, 12 or 16 at weight 0, and the one record at weight 1 holds
-  1 at strength 0. So a strength edit that wrote 4 x the level (every Save Garage before 1.52.0) set the weight part
+  1 at strength 0. So a strength edit that wrote 4 x the level (every Wockstar before 1.52.0) set the weight part
   to 0, the "very low weight" a player reported after maxing strength.
 - 1.52.0 keeps the weight when strength is set and offers a Weight control (0 to 1 in the save, 1 to 2 on the page),
   writing the record, the stats and `$0x98a91935` alike (`engine/levels.py`, WEIGHT). Not tested on a PS5: whether the
@@ -105,18 +105,18 @@ some of them.
   and check which values it kept).
 - 1.52.1: a save holding a weight past 1 (Patch's showed "Weight level 4 of 2" on 1.52.0, so its record held 3, from
   another editor or a hand edit; 1.52.0 then kept that 3 in `$0x98a91935` at every strength edit) shows the level
-  brought into range and is offered Put it back in range. Save Garage never writes a weight past 1 now, in any of the
+  brought into range and is offered Put it back in range. Wockstar never writes a weight past 1 now, in any of the
   three places. vitherenegade and others see no change in the body at either weight: still to be tested on a PS5.
 
 ## The body value and its copies (1.53.0)
 
-Players reported that after Save Garage changed strength or weight, the characters could no longer gain or lose
+Players reported that after Wockstar changed strength or weight, the characters could no longer gain or lose
 weight or muscle in the game (vitherenegade, ChibakoShiba, Patch on Discord, 6 Dec). The 1.53.0 work covered 105
 distinct decrypted saves (210 character records) and vitherenegade's own session: four manual saves and the Autosave,
 two of them from before and after a gym session, and the stuck save.
 
 - **Save:** `$0x98a91935` = 4 x strength + weight in 197 of the 210 records; the other 13 are edits (12 at strength 4,
-  another editor's maximum, in 10; Save Garage's old level-only edit; Jason's 16 at strength 3 twice). In
+  another editor's maximum, in 10; Wockstar's old level-only edit; Jason's 16 at strength 3 twice). In
   vitherenegade's playthrough every record fits with weights above 1: Lucia 3, 7 and 11 at strength 0, 1 and 2 with
   weight 3, Jason 3 and 6 at weight 3 and 2. **The game writes weight 0 to 3** (Body Fat low to max), so the "4 of 2"
   Patch saw in 1.52.0 was a real weight, and 1.52.1 was wrong to take it for out of range.
@@ -134,7 +134,7 @@ two of them from before and after a gym session, and the stuck save.
   the body value right. So the game never works the body value out from the levels: it moves it only when a level
   moves. With both levels at the top it can't move up, so the body stays at 0: low muscle and low fat, stuck.
 
-How Save Garage got there:
+How Wockstar got there:
 
 | Version | Edit | Left in the save |
 |---|---|---|

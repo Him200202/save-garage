@@ -1,4 +1,4 @@
-"""The Save Garage CLIENT side of the volunteer PS5 pool (poolclient-156): per-install tokens (installtoken), the pool
+"""The Wockstar CLIENT side of the volunteer PS5 pool (poolclient-156): per-install tokens (installtoken), the pool
 key/crypt services and their signing (relayworker.PoolWorker/PoolCrypto), consent gating and routing (poolrouting),
 and that with the pool off the behaviour is byte-for-byte today's. A fake pool coordinator stands in for
 pool.savegarage.dev on 127.0.0.1: it verifies the shared-token or per-install signature exactly as the real relay
@@ -286,7 +286,7 @@ class Consent(unittest.TestCase):
     def test_keys_reach_the_pool_only_with_keys_consent(self):
         allow = {'on': False}
         pool = FakeKeys('a community console in the Save Garage pool', out=KEY)
-        maint = FakeKeys('the Save Garage relay', out=b'M' * 40)
+        maint = FakeKeys('the Wockstar relay', out=b'M' * 40)
         chain = poolrouting.KeyChain([poolrouting.Member(pool, lambda: allow['on']),
                                       poolrouting.Member(maint, lambda: True)])
         # consent off: the pool is skipped, the maintainer relay answers, and the pool was never asked
@@ -378,7 +378,7 @@ class Routing(unittest.TestCase):
     def test_order_and_failover(self):
         # the first open member that answers wins; one that cannot serve hands on to the next
         pool = FakeKeys('pool', fail=garlic.Unavailable(503))
-        maint = FakeKeys('the Save Garage relay', out=KEY)
+        maint = FakeKeys('the Wockstar relay', out=KEY)
         chain = poolrouting.KeyChain([poolrouting.Member(pool, lambda: True),
                                       poolrouting.Member(maint, lambda: True)])
         self.assertEqual(chain.derive('00' * 16, '11' * 16), KEY)
@@ -387,7 +387,7 @@ class Routing(unittest.TestCase):
     def test_a_wrong_clock_stops_the_chain(self):
         # a clock refusal is this computer's clock, the same for every member, so the chain does not try the next
         pool = FakeKeys('pool', fail=garlic.ClockRefused('clock'))
-        maint = FakeKeys('the Save Garage relay', out=KEY)
+        maint = FakeKeys('the Wockstar relay', out=KEY)
         chain = poolrouting.KeyChain([poolrouting.Member(pool, lambda: True),
                                       poolrouting.Member(maint, lambda: True)])
         with self.assertRaises(garlic.ClockRefused):
@@ -396,14 +396,14 @@ class Routing(unittest.TestCase):
 
     def test_single_member_chain_forwards_unchanged(self):
         # byte-for-byte: with the pool off and only the maintainer left, the chain just forwards to it
-        maint = FakeKeys('the Save Garage relay', out=KEY)
+        maint = FakeKeys('the Wockstar relay', out=KEY)
         chain = poolrouting.KeyChain([poolrouting.Member(maint, lambda: True)])
         self.assertEqual(chain.derive('00' * 16, '11' * 16, timeout=20), KEY)
         self.assertEqual(maint.calls, 1)
         self.assertTrue(chain.any_allowed())
 
     def test_closed_chain_is_not_allowed(self):
-        maint = FakeKeys('the Save Garage relay', out=KEY)
+        maint = FakeKeys('the Wockstar relay', out=KEY)
         chain = poolrouting.KeyChain([poolrouting.Member(maint, lambda: False)])
         self.assertFalse(chain.any_allowed())
         with self.assertRaises(garlic.NotSignedIn):

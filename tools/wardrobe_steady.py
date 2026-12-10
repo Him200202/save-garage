@@ -11,7 +11,7 @@ frame for 1.4 seconds: window.scrollY, the picker's and the 3D view's top, the p
 tile's top, and every 'layout-shift' entry. A jump is any frame where one of these moved by more than a pixel when
 nothing the player did should move it (a new category or search may bring its list to the start: that is allowed once).
 
-It needs a running Save Garage over a COPY of a test session, signed in to a fake GarlicSaves, and Playwright for
+It needs a running Wockstar over a COPY of a test session, signed in to a fake GarlicSaves, and Playwright for
 Python with a Chromium (the system one by default). The 3D models come from https://savegarage.dev/assets3d/.
 
   rm -rf /tmp/sg_steady && cp -a <test data> /tmp/sg_steady
@@ -306,7 +306,7 @@ def run_size(browser, url, file, size, n, seed, shots, verbose, video):
 
 def serve(data, port):
     """the engine over a copy of a test session: the console paired, GarlicSaves signed in (fake), encryption a copy"""
-    os.environ.update(SAVEGARAGE_HOST='127.0.0.1', SAVEGARAGE_PORT=str(port), SAVEGARAGE_NO_BROWSER='1')
+    os.environ.update(WOCKSTAR_HOST='127.0.0.1', WOCKSTAR_PORT=str(port), WOCKSTAR_NO_BROWSER='1')
     sys.path[:0] = [str(ROOT / 'engine'), str(ROOT / 'vendor')]
     import app
     app.DATA = Path(data)

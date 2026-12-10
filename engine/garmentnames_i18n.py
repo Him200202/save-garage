@@ -8,12 +8,12 @@ them.
 LANGS: the page's language -> the game's text tables it comes from; None: the game ships no text in it (Dutch, Arabic),
   so the game's English names stay, as the game shows them to those players.
 ITEMS: item hash -> [name label, variant label or None], the same labels in every language.
-OWN: item hash -> [name label or None, colour label or None] for Save Garage's own names (garmentnames.LABELS entries
+OWN: item hash -> [name label or None, colour label or None] for Wockstar's own names (garmentnames.LABELS entries
   that aren't 'game') that are the game's text all the same: a garment model's name ("Senator Mask"), or a colour in
   brackets ("Dress trousers (Black Satin)", the words outside them from DESC). Where the game ships no text (Dutch,
   Arabic) the game's English stays, as for the game's names.
 TEXT: language -> {label: text}.
-DESC: language -> {English: translation} for Save Garage's own descriptive names (garmentnames.LABELS words that aren't
+DESC: language -> {English: translation} for Wockstar's own descriptive names (garmentnames.LABELS words that aren't
   the game's text, and itemcatalog.TYPES), translated with the page's translation tooling.
 names(lang) gives {item hash: name} for the page; coverage() what share of the wardrobe's names each language has.
 """
@@ -52796,7 +52796,7 @@ def name(lang, h):
 
 
 def own(lang, h, words):
-    """Save Garage's own name of an item (garmentnames.LABELS words that aren't 'game') in a language, or None: through
+    """Wockstar's own name of an item (garmentnames.LABELS words that aren't 'game') in a language, or None: through
     the game's labels where they are its text (OWN), else DESC."""
     d, t, o = DESC.get(lang, {}), TEXT.get(lang), OWN.get(h)
     if not o:
@@ -52812,8 +52812,8 @@ def own(lang, h, words):
 
 
 def names(lang):
-    """{item hash: name in this language} for the page: the game's text where it has the item, else Save Garage's own
-    descriptive name translated (garmentnames.LABELS); {} for English or a language Save Garage doesn't know."""
+    """{item hash: name in this language} for the page: the game's text where it has the item, else Wockstar's own
+    descriptive name translated (garmentnames.LABELS); {} for English or a language Wockstar doesn't know."""
     import garmentnames
     if lang not in LANGS:
         return {}
@@ -52839,7 +52839,7 @@ def types(lang):
 
 def coverage():
     """{lang: {"game": [translated, of], "own": [translated, of], "all": [translated, of]}} over garmentnames.LABELS:
-    the game's names, Save Garage's own descriptive ones, and both."""
+    the game's names, Wockstar's own descriptive ones, and both."""
     import garmentnames
     out = {}
     for lang in LANGS:

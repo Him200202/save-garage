@@ -132,7 +132,7 @@ def _bag(id, who, kind, colour, rgb=None, worn=(), internal=None):
 
 # kind -> (name, model, drawable, what, words, trunk tip)
 # The waist bags (beltattachmentfannypack) were removed after the owner's PS5 test (8 Dec 2026): a waist bag added by a
-# save edit does not appear on the character in game, so Save Garage no longer offers them. The scuba air tanks stay.
+# save edit does not appear on the character in game, so Wockstar no longer offers them. The scuba air tanks stay.
 BAG_KINDS = {
     'tank_j0': ('Air tank backpack', 'backpacktank_mr1_000', 'backpacktank_mr1_000_regular_ws00_full',
                 'The scuba air tank on its harness, the model of Jason’s own (d28a15ab) in another colour', _TANK, True),

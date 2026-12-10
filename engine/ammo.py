@@ -1,6 +1,6 @@
-# Save Garage - Copyright (C) 2026 Save Garage contributors - GNU GPL v3; see LICENSE.
+# Wockstar - Copyright (C) 2026 Wockstar contributors - GNU GPL v3; see LICENSE.
 """Add missing ordinary ammo types for Lucia and Jason, built the way the game writes a character's ammo rows
-(Save Garage feature module, shown on the Ammo tab).
+(Wockstar feature module, shown on the Ammo tab).
 
 WHERE AMMO LIVES (inventory section d3f59a5e, Lucia's inventory 0 and Jason's inventory 1)
   Every ordinary ammo type a character carries is one main-list row at slotid_ammo under the character's own

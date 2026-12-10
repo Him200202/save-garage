@@ -200,7 +200,7 @@ class PageAndCatalogue(unittest.TestCase):
            'Allowed for this outfit. Press Save edits to this save again.',
            'The game has no wardrobe item for this piece, so it can’t be added to the wardrobe or given by the story. It only comes with {0}. Wear it in an outfit: try it on in the Outfit editor, or wear the whole look from Saved outfits.',
            'The game has no wardrobe item for this piece, so it can’t be added to the wardrobe or given by the story. Wear it in an outfit: try it on in the Outfit editor.',
-           'Save Garage doesn’t add this piece to the wardrobe. Wear it in an outfit: try it on in the Outfit editor.']
+           'Wockstar doesn’t add this piece to the wardrobe. Wear it in an outfit: try it on in the Outfit editor.']
 
     def test_import_turns_the_outfits_switch_on(self):
         self.assertIn("oeSet(s.file, who, OSH.slot, oshTarget(o, c, OSH.slot))", APP)

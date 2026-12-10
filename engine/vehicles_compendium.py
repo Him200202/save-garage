@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""BASE MODEL VEHICLES x / 200 on the 100% checklist: add vehicle models to the compendium (Save Garage feature module).
+"""BASE MODEL VEHICLES x / 200 on the 100% checklist: add vehicle models to the compendium (Wockstar feature module).
 
 WHAT THE LINE READS
   studied.<2b12592f>/story000, the base-model counter (163 at 67.5%; compendium.py), with its cached percentage

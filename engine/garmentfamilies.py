@@ -11,9 +11,9 @@ FAMILIES: key -> [who, model, type, style, name, words, items]. key: '<L|J>:<mod
   digits) or null; name the game's English name of the style or null; words what the mesh is ('fingerless', 'long
   sleeves', 'short sleeves', 'sleeveless'); items its variants in the game's colour order.
 VARIANTS: item -> [key, colour, colour from, rgb, rgb from, looks]. colour from: 'game' (the game's name of this variant),
-  'tag' (the game's colour word for it in its outfit data) or 'derived' (Save Garage's nearest colour word to its
+  'tag' (the game's colour word for it in its outfit data) or 'derived' (Wockstar's nearest colour word to its
   colour). rgb '#rrggbb' or null; rgb from 'swatch' (the game's shop swatch), 'preset' (the game's garment preset),
-  'thumb' or 'derived' (worked out from its picture or its name). looks: Save Garage's nearest colour word to the rgb
+  'thumb' or 'derived' (worked out from its picture or its name). looks: Wockstar's nearest colour word to the rgb
   (derived, for the search: "white gloves" finds a glove the game calls khaki that looks off-white), or null.
 ADDED BY HAND (1.53.1, put back after a regeneration): J:costumebondage_mr1_000, the Costume Bondage suit c98f25b5
   (items.TRY_ON; colour #0b0b0b from GTA VI Explorer, marked derived).

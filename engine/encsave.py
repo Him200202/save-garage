@@ -5,7 +5,7 @@ network, so the tests can check each of them on its own.
 
 The player copies a GTA VI save off the PS5 over FTP, from /user/home/<user>/savedata_prospero/<TITLE>/: one encrypted
 image per save, sdimg_SAVEDATASARC0000 to sdimg_SAVEDATASARC0014 for the manual saves and sdimg_sce_sdmemory for the
-Autosave, each a PFS image (8 MiB for a manual save, 20 MiB for the Autosave). Save Garage has it decrypted (GarlicSaves
+Autosave, each a PFS image (8 MiB for a manual save, 20 MiB for the Autosave). Wockstar has it decrypted (GarlicSaves
 with the player's own sign-in, or the local worker), opens it in the editor as a file on this computer, and on export has
 the edited save encrypted again, for the same account, as an image of the same size the player copies back over the
 original with the game closed. No pairing and no Data Transfer.

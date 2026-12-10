@@ -1,4 +1,4 @@
-"""1.52.0 (Discord, aliamin2006, Save Garage 1.50.0, PS5): the Completion tab's WAiNK pick marked all 146 keys of the
+"""1.52.0 (Discord, aliamin2006, Wockstar 1.50.0, PS5): the Completion tab's WAiNK pick marked all 146 keys of the
 scan family found on a save where Wyman's Classic Car Collection waited on the '70 Riata's parts; the wrecks went and
 the chain never moved again. The family is now only swept once the story is complete and all five Wyman cars are
 collected (collectibles2 THE SCAN FAMILY AND THE MISSIONS); 'everything' leaves it out, naming it is refused."""

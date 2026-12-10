@@ -1,10 +1,10 @@
 """Saves from other platforms (engine/platforms.py, EXPERIMENTAL: not tested on Xbox, VIctory or Whiplash yet).
 
-Every save and every key value here is made up (the values that decrypt the game's saves are never part of Save Garage).
+Every save and every key value here is made up (the values that decrypt the game's saves are never part of Wockstar).
 RealPlatforms runs the round trips on real decrypted PS5 saves, converted to each platform's form, and on third-party
 saves, when given the key file and one or more folders of decrypted slot folders (separated by the path separator):
 
-  SAVEGARAGE_XBOX_KEYS=<the key file>  SAVEGARAGE_PLATFORM_TESTDATA=<folder>[:<folder>...]  [SAVEGARAGE_PLATFORM_LIMIT=n]
+  WOCKSTAR_XBOX_KEYS=<the key file>  WOCKSTAR_PLATFORM_TESTDATA=<folder>[:<folder>...]  [WOCKSTAR_PLATFORM_LIMIT=n]
 """
 import pathlib
 import sys
@@ -521,24 +521,24 @@ class Writing(unittest.TestCase):
 
 
 def _real():
-    keys, roots = os.environ.get('SAVEGARAGE_XBOX_KEYS'), os.environ.get('SAVEGARAGE_PLATFORM_TESTDATA')
+    keys, roots = os.environ.get('WOCKSTAR_XBOX_KEYS'), os.environ.get('WOCKSTAR_PLATFORM_TESTDATA')
     if not keys or not roots or not os.path.isfile(keys):
         return None
     roots = [r for r in roots.split(os.pathsep) if os.path.isdir(r)]
     return (keys, roots) if roots else None
 
 
-@unittest.skipUnless(_real(), 'real saves: set SAVEGARAGE_XBOX_KEYS and SAVEGARAGE_PLATFORM_TESTDATA')
+@unittest.skipUnless(_real(), 'real saves: set WOCKSTAR_XBOX_KEYS and WOCKSTAR_PLATFORM_TESTDATA')
 class RealPlatforms(unittest.TestCase):
     """Real decrypted PS5 saves (GarlicSaves' folders: the JSAV and chives.dat), converted to each platform's form, opened
-    again, edited and written back. Each folder of SAVEGARAGE_PLATFORM_TESTDATA gives its first slots (the limit)."""
+    again, edited and written back. Each folder of WOCKSTAR_PLATFORM_TESTDATA gives its first slots (the limit)."""
 
     @classmethod
     def setUpClass(cls):
         keyfile, roots = _real()
         with open(keyfile, 'rb') as f:
             cls.keys = X.parse_keys(f.read())
-        limit = int(os.environ.get('SAVEGARAGE_PLATFORM_LIMIT') or 2)
+        limit = int(os.environ.get('WOCKSTAR_PLATFORM_LIMIT') or 2)
         cls.slots = []
         for root in roots:
             found = []

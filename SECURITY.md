@@ -9,7 +9,7 @@ with credit if you want it.
 
 ## What counts
 
-Save Garage runs on your own computer, and the PS5 talks to it over your home network. A security problem is, for
+Wockstar runs on your own computer, and the PS5 talks to it over your home network. A security problem is, for
 example:
 
 - a way for another device on the network to reach the app's pages, its files or the saves it holds;
@@ -19,7 +19,7 @@ example:
 
 ## Versions
 
-Only the latest release gets security fixes. Save Garage 1.31.0 and later install updates by themselves.
+Only the latest release gets security fixes. Wockstar 1.31.0 and later install updates by themselves.
 
 ## Downloads
 

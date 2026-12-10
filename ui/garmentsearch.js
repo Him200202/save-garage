@@ -22,7 +22,7 @@
 (() => {
   const FOLD = {'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ı': 'i'};
   const CJK = /[぀-ヿ㐀-鿿가-힯豈-﫿]/;
-  // the same thing in other words (English: the game writes American English, Save Garage's own names British)
+  // the same thing in other words (English: the game writes American English, Wockstar's own names British)
   const SAME = [['trouser', 'pant', 'slack', 'jean'], ['sneaker', 'trainer'], ['sweater', 'jumper', 'pullover'], ['grey', 'gray'],
     ['colour', 'color'], ['glass', 'spec', 'shade', 'sunglass'], ['tee', 'tshirt', 't shirt'], ['hoodie', 'hoody', 'hooded'],
     ['vest', 'gilet', 'waistcoat'], ['jewellery', 'jewelry'], ['armour', 'armor'], ['beanie', 'toque'], ['purse', 'handbag'],

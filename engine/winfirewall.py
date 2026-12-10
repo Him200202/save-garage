@@ -1,7 +1,7 @@
 """Windows Firewall and pairing (1.52.0): players hit CE-112025-1 ("can't find your other console") when Windows has no
-inbound rule that lets the PS5 reach Save Garage on TCP 1004-1005 and UDP 1006.
+inbound rule that lets the PS5 reach Wockstar on TCP 1004-1005 and UDP 1006.
 
-status() reads, never changes: the inbound rules that cover those ports for Save Garage's program on the Private
+status() reads, never changes: the inbound rules that cover those ports for Wockstar's program on the Private
 profile, the network profiles in use (a Public network gets none of the Private rules), whether the firewall is on for
 the Private profile, and the firewall products Windows Security Center knows about (Avast, Norton and others have their
 own firewalls, which these rules don't reach). It runs one PowerShell command and parses its JSON, so nothing depends on
@@ -9,17 +9,17 @@ the language Windows is in.
 
 allow() adds the two rules, only when the player clicks the button for it: one elevated netsh run (PowerShell's
 Start-Process -Verb RunAs, so Windows shows its UAC prompt) that reads both add commands from a small script file in
-Save Garage's data folder. Cancelling the prompt changes nothing. Afterwards status() is read again, so the page shows
+Wockstar's data folder. Cancelling the prompt changes nothing. Afterwards status() is read again, so the page shows
 what Windows really has. Experimental: not tested on a Windows PC by us yet.
 
-1.53.0: status() also names the rules that block Save Garage (DisplayName, group, program, ports, profile, and where the
+1.53.0: status() also names the rules that block Wockstar (DisplayName, group, program, ports, profile, and where the
 rule comes from: this computer, or group policy / MDM, which an administrator controls), because a block rule is often a
 broad one (any program, any port) that wf.msc doesn't list under Python. A block rule counts on the Private profile and on
 every profile a network is using now (a Public network's block rules apply to it). disable_blocks() turns off exactly the
 local block rules the player was shown, by their unique Name, in one elevated PowerShell run (UAC prompt), after the
 player clicked for it; it never deletes a rule and leaves group-policy rules alone. allow(public=True) also adds the two
 rules for Public networks, only when the player chose that (off by default). Third-party firewalls are named with the
-vendor, so the page can say where in each one to allow Save Garage.
+vendor, so the page can say where in each one to allow Wockstar.
 
 All take run= (a function like subprocess.run) so the tests can mock Windows."""
 import base64
@@ -32,8 +32,8 @@ from pathlib import Path
 
 # the two rules, by name: the TCP one has the name the Help's PowerShell command used since 1.37.2, so a player who ran
 # that already has it
-RULE_TCP = 'Save Garage PS5 TCP 1004-1005'
-RULE_UDP = 'Save Garage PS5 UDP 1006'
+RULE_TCP = 'Wockstar PS5 TCP 1004-1005'
+RULE_UDP = 'Wockstar PS5 UDP 1006'
 RULE_TCP_PUBLIC = RULE_TCP + ' Public'            # the same two for Public networks, only when the player asks for them
 RULE_UDP_PUBLIC = RULE_UDP + ' Public'
 MAX_DISABLE = 24                                  # rule Names per elevated run (they go on its command line)
@@ -106,7 +106,7 @@ def _program_ok(rule_program, program):
 # the profile each kind of network uses (Get-NetConnectionProfile's NetworkCategory)
 CATEGORY = {'public': 'Public', 'private': 'Private', 'domainauthenticated': 'Domain'}
 
-# third-party firewalls the page has a line for (where in each to allow Save Garage), by a word in the product's name
+# third-party firewalls the page has a line for (where in each to allow Wockstar), by a word in the product's name
 VENDORS = (('avast', 'avast'), ('avg', 'avg'), ('norton', 'norton'), ('symantec', 'norton'), ('mcafee', 'mcafee'),
            ('bitdefender', 'bitdefender'), ('eset', 'eset'), ('kaspersky', 'kaspersky'), ('comodo', 'comodo'),
            ('zonealarm', 'zonealarm'))
@@ -216,7 +216,7 @@ def status(program=None, run=subprocess.run):
 
 def netsh_script(program, private=True, public=False):
     """The add commands, as netsh -f reads them (one per line): the two for private networks, and the two for Public
-    networks when the player chose that. program= keeps the rules to Save Garage itself, and remoteip=localsubnet to the
+    networks when the player chose that. program= keeps the rules to Wockstar itself, and remoteip=localsubnet to the
     network this computer is on."""
     out = ''
     for want, profile, tcp, udp in ((private, 'private', RULE_TCP, RULE_UDP), (public, 'public', RULE_TCP_PUBLIC, RULE_UDP_PUBLIC)):
@@ -268,7 +268,7 @@ def _powershell(command, run, timeout):
 
 def manual_command(program, public=False):
     """PowerShell that adds the two rules by hand, for an administrator PowerShell window (Run as administrator), with
-    Save Garage's own program path in it: what allow() does, for when it can't (1.56.0)."""
+    Wockstar's own program path in it: what allow() does, for when it can't (1.56.0)."""
     out = []
     for profile, tcp, udp in (('Private', RULE_TCP, RULE_UDP),) + ((('Public', RULE_TCP_PUBLIC, RULE_UDP_PUBLIC),) if public else ()):
         for name, proto, port in ((tcp, 'TCP', '1004-1005'), (udp, 'UDP', '1006')):
@@ -278,8 +278,8 @@ def manual_command(program, public=False):
 
 
 # why allow() couldn't add the rules (1.56.0, 0enj: "the firewall rules couldn't be added" said nothing more), for the page:
-#   path        Save Garage's program path has a character the rule can't hold (a double quote or a line break)
-#   folder      the rule script couldn't be written to Save Garage's data folder
+#   path        Wockstar's program path has a character the rule can't hold (a double quote or a line break)
+#   folder      the rule script couldn't be written to Wockstar's data folder
 #   powershell  PowerShell couldn't be started (missing, or blocked by an administrator)
 #   timeout     nothing happened for 5 minutes: the permission prompt was left open
 #   elevation   Windows didn't start the elevated run at all (not the No of the prompt): an account that can't

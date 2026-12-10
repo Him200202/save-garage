@@ -3,7 +3,7 @@ the stats Max all that the Stats tab drives through the ordinary stats edit.
 
 The synthetic saves follow the layout of the 100% reference saves: 54 award records, each {$type, parameter, id, done},
 a done one holding the empty parameter and an undone one the empty parameter or a stat condition. The optional checks at
-the end run on real decrypted saves when SAVEGARAGE_REF_100 (a 100% save) and SAVEGARAGE_REAL_SAVE (a normal one) point
+the end run on real decrypted saves when WOCKSTAR_REF_100 (a 100% save) and WOCKSTAR_REAL_SAVE (a normal one) point
 at them; nothing from a real save is kept in the repo."""
 import json
 import os
@@ -254,11 +254,11 @@ class StatsMax(unittest.TestCase):
                 self.assertLessEqual(cap, hi, (spec.id, t))
 
 
-REF = os.environ.get('SAVEGARAGE_REF_100')
-REAL = os.environ.get('SAVEGARAGE_REAL_SAVE')
+REF = os.environ.get('WOCKSTAR_REF_100')
+REAL = os.environ.get('WOCKSTAR_REAL_SAVE')
 
 
-@unittest.skipUnless(REF and os.path.isfile(REF) and REAL and os.path.isfile(REAL), 'set SAVEGARAGE_REF_100 and SAVEGARAGE_REAL_SAVE')
+@unittest.skipUnless(REF and os.path.isfile(REF) and REAL and os.path.isfile(REAL), 'set WOCKSTAR_REF_100 and WOCKSTAR_REAL_SAVE')
 class RealSaves(unittest.TestCase):
     def test_reference_has_every_award_and_a_normal_save_can_be_brought_to_it(self):
         ref, norm = open(REF, 'rb').read(), open(REAL, 'rb').read()

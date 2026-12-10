@@ -1,16 +1,16 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Save Garage's updater. It finds a newer release on GitHub, makes sure it is one the maintainer signed, and stages it
-in the data folder; engine/bootstrap.py installs it the next time Save Garage starts. README.md, "Updates", says the
+"""Wockstar's updater. It finds a newer release on GitHub, makes sure it is one the maintainer signed, and stages it
+in the data folder; engine/bootstrap.py installs it the next time Wockstar starts. README.md, "Updates", says the
 same for users.
 
-A check is one plain GET of https://api.github.com/repos/NotHGM/save-garage/releases/latest: no token, no cookies,
-nothing about the user, the PS5 or the saves, a fixed User-Agent, short timeouts and the proxy the rest of Save Garage
+A check is one plain GET of https://api.github.com/repos/Him200202/save-garage/releases/latest: no token, no cookies,
+nothing about the user, the PS5 or the saves, a fixed User-Agent, short timeouts and the proxy the rest of Wockstar
 uses. Drafts, prereleases and anything not newer than this version are ignored, so nothing is ever downgraded. For a
 newer version it downloads SHA256SUMS.txt and SHA256SUMS.txt.sig from that release and checks the Ed25519 signature
 with PUBLIC_KEY below (pure Python, engine/ed25519.py); every file name in the signed list must carry the new version.
-Then it downloads this build's file (SaveGarage-<version>-windows-x64.zip, -macos.zip or -linux-x64.tar.gz) within a
+Then it downloads this build's file (Wockstar-<version>-windows-x64.zip, -macos.zip or -linux-x64.tar.gz) within a
 size limit, checks its SHA-256 against the signed list, and unpacks it into <data>/update/staged, refusing absolute
-paths, '..', links, devices and anything outside the archive's SaveGarage folder.
+paths, '..', links, devices and anything outside the archive's Wockstar folder.
 
 The same answer from GitHub carries the release's notes (its "body", markdown): kept as plain text for the page's update
 prompt (GET /api/update/notes), within NOTES_LIMIT characters and without control or text-direction characters. They are
@@ -22,7 +22,7 @@ version (CHOSEN_ENV, read by bootstrap.py). A version the user skipped (config.j
 nor installed on its own.
 
 Only a build this module recognises is ever changed: the Windows and macOS zips (app/build.json, written by
-scripts/package_release.sh) and the Linux PyInstaller folder (build.json next to the SaveGarage program), each laid
+scripts/package_release.sh) and the Linux PyInstaller folder (build.json next to the Wockstar program), each laid
 out exactly as released, running as that build, writable, and not inside a git work tree. A source checkout or any
 other layout only shows that a new version is out. Everything here uses the standard library and curl, like the
 GarlicSaves client, so it works in the Windows embeddable Python and the macOS system Python."""
@@ -51,31 +51,35 @@ if os.name == 'nt':
 else:
     import fcntl
 
-REPO = 'NotHGM/save-garage'
+REPO = 'Him200202/save-garage'   # the Wockstar fork: updates only ever come from here, never upstream
 # The public half of the release key (Ed25519, raw 32 bytes), fingerprint
-# SHA256:869f51ec785be3965a30092c9f9efab9a553096f3d6e95ed585ab691ab325e0a (the SHA-256 of these bytes). Only a
-# SHA256SUMS.txt signed with its private key is ever installed. The private key is kept by the maintainer, outside every
-# repository; scripts/sign_release.py signs each release with it.
-PUBLIC_KEY = bytes.fromhex('6f0bfbc6f95630242a67f5559cdc2254de0cc75f52b385075b21d56e9e8b3f51')
-USER_AGENT = 'SaveGarage-update-check (+https://github.com/NotHGM/save-garage)'
-NOTES = 'https://github.com/NotHGM/save-garage/releases/tag/v%s'
+# SHA256:e6ab053aa40571e187b1803e407eee8f8cb2f037dbbe0e58d21118fd877729c8 (the SHA-256 of these bytes). This is
+# Wockstar's own key, not upstream Save Garage's: only a SHA256SUMS.txt signed with the Wockstar private key is ever
+# installed, so an upstream release can never replace a Wockstar build. The private key is kept by the maintainer,
+# outside every repository (never committed); scripts/sign_release.py signs each release with it.
+PUBLIC_KEY = bytes.fromhex('30d2a373c6a850250456f781602e8ba236021c611d5b4ef7c9c5c48af4502733')
+USER_AGENT = 'Wockstar-update-check (+https://github.com/Him200202/save-garage)'
+NOTES = 'https://github.com/Him200202/save-garage/releases/tag/v%s'
 CHECK_EVERY = 6 * 3600                  # seconds between automatic checks
 FIRST_CHECK = 1                         # seconds after start-up: straight away, once the page can be served
 NOTES_LIMIT, TITLE_LIMIT = 20000, 120   # characters of a release's notes and name kept for the page
 MANUAL_GAP = 10                         # a manual check this soon after the last one just shows that one
 SUMS, SIG = 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig'
 API_LIMIT, SUMS_LIMIT, SIG_LIMIT = 1 << 20, 64 << 10, 1024
-ASSET_LIMIT = 100 << 20                 # the largest download accepted (the Windows zip is about 17 MB)
-MAX_FILES, MAX_FILE, MAX_TOTAL = 20000, 150 << 20, 400 << 20      # what an archive may unpack to
-ASSETS = {'windows': 'SaveGarage-{v}-windows-x64.zip', 'macos': 'SaveGarage-{v}-macos.zip',
-          'linux': 'SaveGarage-{v}-linux-x64.tar.gz'}
-LAUNCHERS = {'windows': 'Start Save Garage.bat', 'macos': 'Start Save Garage.command'}
+ASSET_LIMIT = 300 << 20                 # the largest download accepted (the Windows app zip carries shell + engine)
+MAX_FILES, MAX_FILE, MAX_TOTAL = 20000, 300 << 20, 900 << 20      # what an archive may unpack to
+ASSETS = {'windows': 'Wockstar-{v}-windows-x64.zip', 'macos': 'Wockstar-{v}-macos.zip',
+          'linux': 'Wockstar-{v}-linux-x64.tar.gz',
+          # the desktop app (shell Wockstar.exe + WockstarEngine.exe + _internal + build.json, in a Wockstar folder):
+          # staged here, swapped in by the shell before the engine starts (desktop/WockstarShell/Program.cs)
+          'windows-app': 'Wockstar-{v}-windows-x64-app.zip'}
+LAUNCHERS = {'windows': 'Start Wockstar.bat', 'macos': 'Start Wockstar.command'}
 # The desktop app's program, which takes the launcher's place in its folder. Such a folder holds the program and app/
 # only: an update installs app/ as usual, never replaces the program, and leaves the zip's launcher and README.txt out.
-SHELLS = {'windows': 'Save Garage.exe'}
-TOP = 'SaveGarage'                      # the one folder every release archive holds
-TRIAL_ENV = 'SAVEGARAGE_UPDATE_TRIAL'   # set by bootstrap.py for the first start of a new version it installed
-CHOSEN_ENV = 'SAVEGARAGE_UPDATE_CHOSEN' # set by restart_process: the version the user chose to install (bootstrap.py)
+SHELLS = {'windows': 'Wockstar.exe'}
+TOP = 'Wockstar'                      # the one folder every release archive holds
+TRIAL_ENV = 'WOCKSTAR_UPDATE_TRIAL'   # set by bootstrap.py for the first start of a new version it installed
+CHOSEN_ENV = 'WOCKSTAR_UPDATE_CHOSEN' # set by restart_process: the version the user chose to install (bootstrap.py)
 FIRST_RUN = {'version': None}           # that version, in that first start (bootstrap.py takes it out of the environment)
 NOWIN = 0x08000000 if os.name == 'nt' else 0
 # What this process is. Tests patch these to try other builds' layouts; nothing else changes them.
@@ -86,12 +90,12 @@ FROZEN = bool(getattr(sys, 'frozen', False))
 
 _V = r'(?:0|[1-9][0-9]{0,5})'
 VERSION_RE = re.compile(r'(%s)\.(%s)\.(%s)' % (_V, _V, _V))
-SUMS_LINE = re.compile(r'([0-9a-f]{64}) [ *](SaveGarage-(%s\.%s\.%s)-[A-Za-z0-9][A-Za-z0-9._-]{0,80})' % (_V, _V, _V))
+SUMS_LINE = re.compile(r'([0-9a-f]{64}) [ *](Wockstar-(%s\.%s\.%s)-[A-Za-z0-9][A-Za-z0-9._-]{0,80})' % (_V, _V, _V))
 NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._ -]{0,63}')          # an item of build.json's "files" and "top"
 BUNDLE_RE = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._ -]{0,63}')        # a top-level name of the Linux folder
 # names Windows treats as devices, whatever follows a dot and with trailing spaces ("con .txt", "COM¹", "CONIN$")
 WIN_RESERVED = re.compile(r'(con|prn|aux|nul|clock\$|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]) *', re.I)
-LINUX_TOP = ('SaveGarage', '_internal', 'build.json')               # what a Linux folder must hold
+LINUX_TOP = ('Wockstar', '_internal', 'build.json')               # what a Linux folder must hold
 
 
 class UpdateError(Exception):
@@ -117,20 +121,20 @@ def newer(a, b):
 
 
 def notes_url(version):
-    return NOTES % version if parse_version(version) else 'https://github.com/NotHGM/save-garage/releases'
+    return NOTES % version if parse_version(version) else 'https://github.com/Him200202/save-garage/releases'
 
 
 # ---------------------------------------------------------------- where things are
 def data_dir(root, desktop, platform=None):
-    """Save Garage's data folder, as engine/app.py works it out."""
+    """Wockstar's data folder, as engine/app.py works it out."""
     platform = platform or PLATFORM
     if not desktop:
         return Path(root) / 'data'
     if platform == 'macos':
-        return Path.home() / 'Library' / 'Application Support' / 'SaveGarage'
+        return Path.home() / 'Library' / 'Application Support' / 'Wockstar'
     if platform == 'windows':
-        return Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'SaveGarage'
-    return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'SaveGarage'
+        return Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Wockstar'
+    return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'Wockstar'
 
 
 def in_git(path):
@@ -230,8 +234,8 @@ def shell_install(layout):
 
 
 def shell_version():
-    """The version of the desktop app that started this process (SAVEGARAGE_SHELL "<platform>/<x.y.z>"), or None."""
-    v = os.environ.get('SAVEGARAGE_SHELL', '').partition('/')[2]
+    """The version of the desktop app that started this process (WOCKSTAR_SHELL "<platform>/<x.y.z>"), or None."""
+    v = os.environ.get('WOCKSTAR_SHELL', '').partition('/')[2]
     return v if parse_version(v) else None
 
 
@@ -316,10 +320,19 @@ def detect(root, version, desktop, platform=None, executable=None, frozen=None, 
         return out
     flavour = build['flavour']
     out.flavour, out.build, out.install = flavour, build, install
-    if flavour != platform:
+    if flavour == 'windows-app':
+        # the desktop app: this frozen engine (WockstarEngine.exe) beside the shell (Wockstar.exe), _internal/ and a
+        # build.json that says wockstar. The shell does the swapping; the engine only downloads and stages.
+        if platform != 'windows' or not frozen or build.get('wockstar') is not True:
+            return out
+        if not (_same(exe, install / 'WockstarEngine.exe') and (install / 'Wockstar.exe').is_file()
+                and (install / '_internal').is_dir()):
+            return out
+        writable = [install]
+    elif flavour != platform:
         return out
-    if flavour == 'linux':
-        if not (frozen and _same(exe, install / 'SaveGarage') and _same(root, install / '_internal')):
+    elif flavour == 'linux':
+        if not (frozen and _same(exe, install / 'Wockstar') and _same(root, install / '_internal')):
             return out
         # the whole folder is renamed on update, so it must hold the release's files and nothing else (not, say, a
         # ~/.local/bin the program was copied into)
@@ -402,11 +415,11 @@ class FileLock:
             f.close()
 
 
-RUN_LOCK = {'lock': None}               # this process's "Save Garage is running" lock (installable builds only)
+RUN_LOCK = {'lock': None}               # this process's "Wockstar is running" lock (installable builds only)
 
 
 def hold_run_lock(update_dir):
-    """Mark this process as a running Save Garage until it ends, so no other start installs under it."""
+    """Mark this process as a running Wockstar until it ends, so no other start installs under it."""
     if RUN_LOCK['lock'] is None:
         lk = FileLock(Path(update_dir) / 'run' / ('%d.lock' % os.getpid()))
         try:
@@ -423,7 +436,7 @@ def release_run_lock():
 
 
 def others_running(update_dir):
-    """Whether another Save Garage that uses this data folder is running (it holds its lock in <data>/update/run)."""
+    """Whether another Wockstar that uses this data folder is running (it holds its lock in <data>/update/run)."""
     me = '%d.lock' % os.getpid()
     for f in sorted((Path(update_dir) / 'run').glob('*.lock')):
         if f.name == me and RUN_LOCK['lock'] is not None:
@@ -436,7 +449,7 @@ def others_running(update_dir):
             return True
         lk.release()
         try:
-            f.unlink()                  # left by a Save Garage that has ended
+            f.unlink()                  # left by a Wockstar that has ended
         except OSError:
             pass
     return False
@@ -511,7 +524,7 @@ class Fetcher:
 
 
 class Source:
-    """Where releases come from: GitHub. SAVEGARAGE_UPDATE_SERVER=http://127.0.0.1:<port> points everything at a local
+    """Where releases come from: GitHub. WOCKSTAR_UPDATE_SERVER=http://127.0.0.1:<port> points everything at a local
     test server instead (nothing else is accepted there); it serves the same paths."""
 
     def __init__(self, server=None):
@@ -524,7 +537,7 @@ class Source:
 
     @classmethod
     def from_env(cls):
-        s = os.environ.get('SAVEGARAGE_UPDATE_SERVER', '')
+        s = os.environ.get('WOCKSTAR_UPDATE_SERVER', '')
         return cls(s if re.fullmatch(r'http://127\.0\.0\.1:[0-9]{2,5}', s) else None)
 
     def file(self, version, name):
@@ -579,7 +592,7 @@ def latest_release(fetch, source):
 
 
 def parse_sums(data):
-    """SHA256SUMS.txt as (version, {file name: sha256}). Every name must be SaveGarage-<version>-... with the one
+    """SHA256SUMS.txt as (version, {file name: sha256}). Every name must be Wockstar-<version>-... with the one
     version. UpdateError('bad_version') for anything else."""
     try:
         text = data.decode('ascii')
@@ -592,7 +605,7 @@ def parse_sums(data):
     for line in lines:
         m = SUMS_LINE.fullmatch(line)
         if not m or m.group(2) in out:
-            raise UpdateError('bad_version', 'a line of SHA256SUMS.txt is not a SaveGarage file')
+            raise UpdateError('bad_version', 'a line of SHA256SUMS.txt is not a Wockstar file')
         out[m.group(2)] = m.group(1)
         versions.add(m.group(3))
     if len(versions) != 1:
@@ -612,12 +625,12 @@ def verified_sums(sums, sig, version, key=None):
 
 # ---------------------------------------------------------------- unpacking
 def safe_parts(name):
-    """The path parts of an archive member, which must be inside the SaveGarage folder and safe on every system."""
+    """The path parts of an archive member, which must be inside the Wockstar folder and safe on every system."""
     if not name or len(name) > 400 or name.startswith('/') or re.search(r'[\x00-\x1f\\:*?"<>|]', name):
         raise UpdateError('bad_archive', 'unsafe name')
     parts = name[:-1].split('/') if name.endswith('/') else name.split('/')
     if parts[0] != TOP or len(parts) > 40:
-        raise UpdateError('bad_archive', 'outside the SaveGarage folder')
+        raise UpdateError('bad_archive', 'outside the Wockstar folder')
     for p in parts:
         if p in ('', '.', '..') or p.rstrip(' .') != p or WIN_RESERVED.fullmatch(p.split('.')[0]):
             raise UpdateError('bad_archive', 'unsafe name')
@@ -734,9 +747,17 @@ def runtime_id(digests):
 
 def check_package(top, flavour, version, files, skipped):
     """Check an unpacked release for this build: its build.json and the files the install needs. Returns build.json."""
+    if flavour == 'windows-app':
+        build = read_json(top / 'build.json')
+        ok = (build and build.get('flavour') == 'windows-app' and build.get('version') == version
+              and build.get('wockstar') is True and (top / 'Wockstar.exe').is_file()
+              and (top / 'WockstarEngine.exe').is_file() and (top / '_internal').is_dir())
+        if not ok:
+            raise UpdateError('bad_package', 'not the Wockstar desktop app of %s' % version)
+        return build
     if flavour == 'linux':
         build = read_json(top / 'build.json')
-        ok = (build and build.get('flavour') == 'linux' and build.get('version') == version and (top / 'SaveGarage').is_file()
+        ok = (build and build.get('flavour') == 'linux' and build.get('version') == version and (top / 'Wockstar').is_file()
               and (top / '_internal').is_dir() and _bundle_names(build.get('files')) and set(os.listdir(top)) <= set(build['files']))
         if not ok:
             raise UpdateError('bad_package', 'not the Linux build of %s' % version)
@@ -766,7 +787,7 @@ def staged_info(update_dir, layout):
     st = read_json(Path(update_dir) / 'staged' / 'staged.json')
     if not st or st.get('flavour') != layout.flavour or not newer(st.get('version'), layout.version):
         return None
-    if layout.flavour != 'linux' and (st.get('build') or {}).get('runtime') != layout.build.get('runtime'):
+    if layout.flavour in ('windows', 'macos') and (st.get('build') or {}).get('runtime') != layout.build.get('runtime'):
         return None                             # staged by a copy with another Python runtime (they share the data folder)
     if shell_install(layout) and not shell_ok(st.get('build') or {}):
         return None                             # staged by the zip or a newer desktop app: needs a newer shell
@@ -786,6 +807,8 @@ def stage(fetch, source, layout, rel, update_dir, progress=None, key=None, stop=
     """Download, check and unpack release `rel` (from latest_release) into <update_dir>/staged.
     Returns 'ready', or 'manual' when it needs a new Python runtime and has to be downloaded by hand. phase('verify') is
     called once the download is in, before its checksum and contents are checked."""
+    if layout.flavour == 'windows-app' and (layout.build or {}).get('wockstar') is not True:
+        raise UpdateError('bad_package', 'not a Wockstar desktop app build')
     v, flavour = rel['version'], layout.flavour
     name = ASSETS[flavour].format(v=v)
     assets = rel['assets']
@@ -825,7 +848,7 @@ def stage(fetch, source, layout, rel, update_dir, progress=None, key=None, stop=
         files, skipped = unpack(archive, tree, 'tar' if name.endswith('.tar.gz') else 'zip', skip)
         build = check_package(tree / TOP, flavour, v, files, skipped)
         archive.unlink()
-        if flavour != 'linux' and build['runtime'] != layout.build.get('runtime'):
+        if flavour in ('windows', 'macos') and build['runtime'] != layout.build.get('runtime'):
             return 'manual'
         if shell_install(layout) and not shell_ok(build):
             return 'manual'                     # it needs a newer desktop app, which is installed by hand
@@ -920,7 +943,8 @@ class Updater:
                 'status': s['status'], 'current': self.version, 'latest': s['latest'], 'error': s['error'],
                 'progress': s['progress'], 'total': s['total'], 'checked': s['checked'], 'installed': s['installed'],
                 'notes': notes_url(s['latest'] or self.version), 'phase': s['phase'], 'skip': self.skip,
-                'chosen': chosen, 'action': self.action(s)}
+                'chosen': chosen, 'action': self.action(s),
+                'previous': previous_version(self.dir), 'canRollback': previous_version(self.dir) is not None}
 
     def notes(self):
         """The release notes of the latest version seen in this run, for GET /api/update/notes."""
@@ -1134,6 +1158,60 @@ class Updater:
         self._set(status='ready', latest=v, progress=None, error=None, phase=None)
 
 
+
+# ---------------------------------------------------------------- offline rollback (no network, ever)
+# The previous build is kept whole on this computer (<data>/update/previous: shell, engine, _internal, build.json,
+# written by the shell when it swaps an update in), and a copy of the current build beside it (<data>/update/current).
+# Going back is a marker file the shell acts on at the next start: nothing here, and nothing in the shell's swap,
+# touches the network, GitHub or any server, so rollback works even if every external service is gone.
+def previous_info(update_dir):
+    """The kept previous build ({'version': ...}) or None. Local files only."""
+    info = read_json(Path(update_dir) / 'previous' / 'previous.json')
+    if info and parse_version(info.get('version')) and (Path(update_dir) / 'previous' / 'WockstarEngine.exe').is_file():
+        return info
+    return None
+
+
+def previous_version(update_dir):
+    info = previous_info(update_dir)
+    return info['version'] if info else None
+
+
+def request_rollback(update_dir):
+    """Ask the shell to put the previous build back at the next start. Purely local: writes
+    <data>/update/rollback.json and returns the version it will go back to. UpdateError('no_previous') when no
+    previous build is kept on this computer."""
+    info = previous_info(update_dir)
+    if not info:
+        raise UpdateError('no_previous', 'no previous version is kept on this computer')
+    upd = Path(update_dir)
+    upd.mkdir(parents=True, exist_ok=True)
+    write_json(upd / 'rollback.json', {'kind': 'rollback', 'to': info['version'], 'at': int(time.time())})
+    log(upd, 'rollback to %s requested (offline, from the copy kept on this computer)' % info['version'])
+    return info['version']
+
+
+def request_apply(update_dir, version):
+    """Marker for the shell: install the staged `version` at the next start even with automatic updates off
+    (the user chose Update and restart). Local file only."""
+    upd = Path(update_dir)
+    upd.mkdir(parents=True, exist_ok=True)
+    write_json(upd / 'apply.json', {'kind': 'update', 'to': version, 'at': int(time.time())})
+
+
+def record_current(update_dir, layout):
+    """Keep the current build's version metadata locally (<data>/update/current.json; the shell keeps the files
+    themselves in update/current), so a failed update can always be put back. Local file only, best effort."""
+    try:
+        upd = Path(update_dir)
+        upd.mkdir(parents=True, exist_ok=True)
+        cur = read_json(upd / 'current.json') or {}
+        if cur.get('version') != layout.version:
+            write_json(upd / 'current.json', {'version': layout.version, 'flavour': layout.flavour,
+                                              'build': layout.build, 'at': int(time.time())})
+    except OSError:
+        pass
+
 # ---------------------------------------------------------------- restarting
 def restart_command():
     """The command line that started this process, to start it again."""
@@ -1144,7 +1222,7 @@ def restart_command():
 
 
 def restart_process(chosen=None):
-    """Start Save Garage again (POST /api/update/restart): the bootstrap of the new process installs the staged update.
+    """Start Wockstar again (POST /api/update/restart): the bootstrap of the new process installs the staged update.
     chosen: the version the user chose to install, which it installs even with automatic updates off (CHOSEN_ENV).
     The page stays open, so no new browser tab. Does not return."""
     for s in (sys.stdout, sys.stderr):
@@ -1153,7 +1231,7 @@ def restart_process(chosen=None):
         except Exception:
             pass
     release_run_lock()
-    env = dict(os.environ, SAVEGARAGE_NO_BROWSER='1')
+    env = dict(os.environ, WOCKSTAR_NO_BROWSER='1')
     env.pop(CHOSEN_ENV, None)
     if parse_version(chosen):
         env[CHOSEN_ENV] = chosen

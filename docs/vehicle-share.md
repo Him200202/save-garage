@@ -1,6 +1,6 @@
 # Vehicle share codes and vehicle files
 
-**Experimental: two shared cars have loaded on one PS5 (see [PS5 test](#ps5-test)).** Save Garage shares one parked car
+**Experimental: two shared cars have loaded on one PS5 (see [PS5 test](#ps5-test)).** Wockstar shares one parked car
 as a **code** to paste in a chat, or one or more cars as a small **file**. The Garage has a Share button on each car that can be shared (Copy code, Download file)
 and an Import a shared car panel. Everything is self-contained: no server, no network.
 
@@ -26,7 +26,7 @@ Never shared: the row's GUIDs, `SerialNumbers`, `SaveKeys`, `VehicleBitSets`, ow
 cost and radio station, and the record's number and footer. The save the car goes into gives it its own, the way an
 ordinary add does.
 
-Left out when a car is shared: tracker words and tracker rows (Save Garage never writes a tracker), the non-spawnable
+Left out when a car is shared: tracker words and tracker rows (Wockstar never writes a tracker), the non-spawnable
 marker, the trunk's **contents** (bags and what is in them hang under the trunk row: cargo, not the car, and copying it
 would copy items), and the record's `plate_text` word when the record holds its own plate (the plate is in the code; a
 `plate_text` word would override it, see PLATE WORD in `engine/garage.py`). A car whose record holds the placeholder
@@ -62,10 +62,10 @@ A **word** is `0` and 8 bits (its place in `WORDS`, 0-255), `10` and 12 bits (25
 less one, then n + 1 in binary (`1` is 0, `010` is 1, `011` is 2, `00100` is 3).
 
 `WORDS`, `ITEMS` and `SUFFIXES` are the tables in [vehicleshare_data.py](../engine/vehicleshare_data.py): every part
-word, child-row item and slot suffix of Save Garage's own build and mod data, the most common first. They are
+word, child-row item and slot suffix of Wockstar's own build and mod data, the most common first. They are
 **frozen** for SGV1 (their CRC-32s are pinned in the tests): a part a later game update adds is written whole, so
 every car has a code; a known part only makes it shorter. The **fingerprint** of a build is the low 16 bits of the
-CRC-32 of its words as little-endian u32s. A code written against a build a later Save Garage has differently is
+CRC-32 of its words as little-endian u32s. A code written against a build a later Wockstar has differently is
 refused (`share_base_changed`), never read as another car.
 
 Example (a Chavos XS that is its donor build plus a turbo, its trunk and turbo rows, named "Dream Car", plate GT3 RSS):
@@ -91,9 +91,9 @@ Measured on 26 parked cars of two of the owner's saves (13 different builds, 0 t
 |---|---|---|---|
 | plain bytes (every hash whole) | 269 | 1,382 | 1,693 |
 | with the tables | 133 | 610 | 804 |
-| with the tables and the closest build (the codes Save Garage writes) | 23 | 547 | 744 |
+| with the tables and the closest build (the codes Wockstar writes) | 23 | 547 | 744 |
 
-A car that is a build Save Garage has, unchanged, is a few dozen characters (the Rhino Tank: 23). A heavily modded car
+A car that is a build Wockstar has, unchanged, is a few dozen characters (the Rhino Tank: 23). A heavily modded car
 is 500 to 750: the child rows are most of that (a paint or respray item no table has costs 32 bits). Discord's limit
 is 2,000 characters.
 
@@ -108,7 +108,7 @@ Reading a code:
 - Once the CRC matches, anything that isn't exactly the layout above (bits missing, a byte left over, padding that isn't
   0, plate kind 3, a name place past 119, a table place past the table, more than 1,024 words or 256 rows, a 0 or
   `ffffffff` word, a word twice, a row at a property, garage or parking-spot slot, two rows at one slot, a quantity
-  of 0) is `share_bad_code`. A model Save Garage doesn't know is `share_unknown_model`; words written against a build
+  of 0) is `share_bad_code`. A model Wockstar doesn't know is `share_unknown_model`; words written against a build
   it has differently, `share_base_changed`.
 
 ## The file
@@ -144,7 +144,7 @@ the Garage list (`shareWhy` in `GET /api/garage`):
 | `read_only` | A story car in a safehouse's parking, or a record of another model than the row's. |
 | `vehicle_active` | The car the game tracks as being driven. |
 | `share_no_record` | No record of its own (the game builds one when the car is first parked). |
-| `model_held_back` | A model Save Garage doesn't add at all (the CR5013 crashed a PS5). |
+| `model_held_back` | A model Wockstar doesn't add at all (the CR5013 crashed a PS5). |
 
 ## Importing
 
@@ -152,19 +152,19 @@ A code or a file comes from someone else, so it never goes into a save directly:
 
 1. It is read as above, by the engine (`POST /api/garage/import`).
 2. The page shows the car: model and configuration, plate, app name, the mod slots its parts fill, upgrades and
-   trunk, and what Save Garage's checks say against this save.
+   trunk, and what Wockstar's checks say against this save.
 3. Refused, with a plain message:
    - `share_unknown_model`, `model_held_back`;
    - `share_edition_car`: an edition car itself (the Garage's Edition cars section adds those);
    - `share_edition_missing`: a car of an edition (the Ultimate Edition's '72 Deviant...) on a save without that
      edition (no car and no garage of it);
    - `share_tracker`: a tracker word, the non-spawnable marker, or a tracker row;
-   - `share_wrong_part`: a body part Save Garage knows only for other models (not a rim, livery, aerial or tow hitch,
+   - `share_wrong_part`: a body part Wockstar knows only for other models (not a rim, livery, aerial or tow hitch,
      which the game shares between models), or a row at another model's part slot;
    - `share_foreign_row`: a row under the car that is no car's own row: a quantity other than 1, an item or slot of
      the Wardrobe and gear catalogue (a gun, a garment, a gun part), another vehicle's item, or a trunk or registration
      row that isn't one (a trunk is a `vehicle_trunk_storage_<n>` item, not equipped; a registration is the game's
-     registration item, equipped). Every row under the 85 game-written cars Save Garage was checked against (6 Dec
+     registration item, equipped). Every row under the 85 game-written cars Wockstar was checked against (6 Dec
      2026, 2,076 rows) keeps these rules;
    - everything the Garage's add refuses: `no_free_spot`, `spot_taken`, `vehicle_limit`, `item_limit`, ...
 4. The player picks a free spot or a car to replace (optionally a new plate and app name), and the car goes into the
@@ -195,7 +195,7 @@ Applying the same import again with the spot it took changes nothing (the spot h
   with no plate saved (the game's placeholder) and a Growler named "Mami Highway" with the plate `A55 GRL`. From a copy
   of that save, the codes are 521 and 627 characters (168 and 167 part words, 35 and 47 rows under the car).
 - Both codes went into another save with the Garage edit `"shared"`, each **replacing** a parked car, run with the
-  engine on the computer. That save went back to the PS5 with Save Garage 1.52.0's own send-back, not through this page.
+  engine on the computer. That save went back to the PS5 with Wockstar 1.52.0's own send-back, not through this page.
 - In the game both cars were in their garages and could be called with the phone's vehicle app. The app showed their
   names (in German: "SUV Auto", "Mami Flitzer"), the Growler its plate and the Toros the game's placeholder plate
   `BOB RU`, as it had in the save it came from.
@@ -208,5 +208,5 @@ Applying the same import again with the spot it took changes nothing (the spot h
   other players, other platforms (the code holds no platform data, but no Xbox, VIctory or Whiplash save has taken one).
 - A shared car into a **free** spot (both test cars replaced a car), a plate or app name changed on import, and a car
   imported through the page's Import panel rather than the engine directly (the same Garage edit, untested end to end).
-- A code read by a later Save Garage after a game update adds parts: the tables are frozen so it should read the same,
+- A code read by a later Wockstar after a game update adds parts: the tables are frozen so it should read the same,
   but that has only been checked in the tests.

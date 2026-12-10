@@ -10,7 +10,7 @@ Each --save is one decrypted, game-written JSAV save (never one an editor touche
 the same playthrough share a label, so the evidence counts independent players, not files). --saves-file holds one
 LABEL=PATH per line. --text is an optional game text dump (TSV with the columns hash and en) used for titles only.
 
-The only inputs are the saves, the game's own text and Save Garage's engine tables. No name list from a hash
+The only inputs are the saves, the game's own text and Wockstar's engine tables. No name list from a hash
 database is read: the ids are the saves' own record ids, and the titles come from the game text (textlabels.py,
 gamelabels.py, tasks.py or the --text dump). An id without a title stays untitled.
 

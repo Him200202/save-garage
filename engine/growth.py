@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Lucia's and Jason's health, stamina, melee-stamina and focus capacity (Save Garage feature module, World tab).
+"""Lucia's and Jason's health, stamina, melee-stamina and focus capacity (Wockstar feature module, World tab).
 
 The four capacities are the length of the bars, as opposed to the levels in levels.py. Each is kept in four places:
 two copies in PlayerCharacter's 37-value attributeSet (slots 0-3, repeated at 30-33) and the points and rank rows in

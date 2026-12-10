@@ -36,7 +36,7 @@ MISSION = garagevariants.MISSION
 ALL = {**RECIPES, **CONFIG_LOOKS, **GAME, **CALLED, **MISSION}
 BY_PRESET = {preset: (model, preset) for model, preset in ALL}
 # RECIPE_NOTES (1.56.0, GitHub #201): a standout whose signature look is a mission-only modkit the game applies only
-# inside its own mission, so an owned copy cannot carry it. Save Garage still writes the game's real configuration (its
+# inside its own mission, so an owned copy cannot carry it. Wockstar still writes the game's real configuration (its
 # model, base spec, item, V_PRESET and part list), but the game paints the added car in the model's base paint. The
 # Charred Toros is the game's toros_cmp_san4san_drug_house_preset1 (a nameless San4San campaign preset, base paint
 # 0xff012433): its gold body and scorched rear are a mission look, not part of the preset's parts and not a colour Save

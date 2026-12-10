@@ -1,6 +1,6 @@
 # Outfit share codes and outfit files
 
-Save Garage 1.52.0 shares one saved outfit as a short **code** to paste in a chat, or one or more outfits as a small
+Wockstar 1.52.0 shares one saved outfit as a short **code** to paste in a chat, or one or more outfits as a small
 **file**. The Outfit editor and Saved outfits have a Share button on each outfit (Copy code, Download file), and the
 Outfit editor has Import a shared outfit. Everything is self-contained: no server, no network.
 
@@ -91,7 +91,7 @@ A UTF-8 JSON file, named `<something>.sgoutfit.json`, of at most 256 KB:
 - `character`, `label` and `kits` are required; `flag` is 0 when left out.
 - `name` (the outfit's name as the sender saw it) and `pieces` (garment names) are optional and only for people
   reading the file: plain text, at most 100 characters, no control characters or angle brackets. Each key of
-  `pieces` must be a garment of that outfit. Save Garage shows its own names for the pieces when it imports.
+  `pieces` must be a garment of that outfit. Wockstar shows its own names for the pieces when it imports.
 - Any other field, at the top or in an outfit, makes the file `share_bad_file`; another `version` is `share_version`;
   more than 50 outfits or 256 KB is `share_too_big`. Hashes are exactly 8 hex digits (no `0x`).
 - The Outfit editor's earlier single-outfit export (`"format": "save-garage-outfit"`, version 1, from 1.51.0) is read too.

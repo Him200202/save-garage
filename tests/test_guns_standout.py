@@ -1,5 +1,5 @@
 """Standout weapons (1.53.1, guns.py STANDOUT WEAPONS; vyriith's Xbox saves from just before and just after picking up
-Lyle's H&L .38 Revolver, save-garage #156). The game's pickup changed, and Save Garage writes, exactly:
+Lyle's H&L .38 Revolver, save-garage #156). The game's pickup changed, and Wockstar writes, exactly:
 1. the kit row (0xb45b016e, qty 1, slot 0x27608c92) under the H&L .38 of BOTH characters: equipped on the character the
    save was made as (Jason), whose kit in use on that gun (0xd65874c6) went true -> false; not equipped for Lucia;
 2. the award id 0x4d6ecbbf appended to both characters' AwardIds ($0x767f4a33 / $0x1234eb01), 1 to $0x1085b437;
@@ -358,7 +358,7 @@ class Page(unittest.TestCase):
           # the Legendary weapons group, back in 1.53.1 (vyriith's PS5 test)
           'tested on a PS5', 'Legendary weapons', '{0} legendary weapons can be added.',
           'Thanks to vyriith, whose PS5 test showed that a legendary weapon shows up when it is the finish in use.',
-          'Marked tested on a PS5: it showed up in the game after Save Garage added it. The others aren’t tested on a PS5 yet. Marked edition: the game may only honour it on the edition that comes with it. Marked not seen in a game save: only edited saves have shown it so far.']
+          'Marked tested on a PS5: it showed up in the game after Wockstar added it. The others aren’t tested on a PS5 yet. Marked edition: the game may only honour it on the edition that comes with it. Marked not seen in a game save: only edited saves have shown it so far.']
 
     def test_behind_the_switch_and_translated(self):
         js = (ROOT / 'ui' / 'app.js').read_text('utf-8')

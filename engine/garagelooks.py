@@ -5,7 +5,7 @@ game's own configurations of a car that carry a part the Mod shop can't fit, add
 What is checked and left out is in tools/gen_garagelooks.py.
 
 LOOKS: {(model, key): recipe}, in the standout recipes' shape (standoutdata.RECIPES) and checked the same way;
-key = joaat("<model>_config_<n>"), Save Garage's own id. CONFIG: {(model, key): the game's configuration number},
+key = joaat("<model>_config_<n>"), Wockstar's own id. CONFIG: {(model, key): the game's configuration number},
 what the 3D view shows. NOTE: what the look has. BODY_KIT: its part in the body_kit slot."""
 
 LOOKS = {

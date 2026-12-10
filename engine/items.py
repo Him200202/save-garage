@@ -1,7 +1,7 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Add items from the item catalogue (itemcatalog.py) to Lucia's or Jason's inventory: clothing and accessories in every
 colour, cosmetics, piercings, hair and tattoos, phone cases and mods, weapons with their editions, weapon parts, camos
-and metal finishes (Save Garage feature module, the Edit step's Wardrobe and gear section).
+and metal finishes (Wockstar feature module, the Edit step's Wardrobe and gear section).
 
 THE CATALOGUE (dev_scratch/gen_itemcatalog.py, from research_scratch/megasave/notes/item-catalogue.tsv)
   Every item seen in the owner's game-written saves, the "100%" save and the mega save (thanks to slaysohard on Discord
@@ -49,7 +49,7 @@ research_scratch/megasave/notes/inventory.md section 9 describes it:
 
 NO STANDARD KIT (1.52.1; corepanic, 100ip, muzzylord and 0_cbz on Discord, 6 Dec 2026)
   A part, camo or finish goes under the gun's standard (base) kit. Some guns have none: one the save holds with only a
-  reward or story kit (the Little Friend W-10's micro SMG), one another tool wrote, or one an earlier Save Garage's More
+  reward or story kit (the Little Friend W-10's micro SMG), one another tool wrote, or one an earlier Wockstar's More
   guns list added with only a finish (Kozlov KVGA-12 with the Final Chapter kit, Hillinger Heathen, Goodwin Comshot 12,
   ...; since 1.53.0 the Guns tab gives those seven the shop's standard kit, gamekits.py, so their parts fit). Until
   1.52.0 such a part refused the whole save (no_base_kit), so the
@@ -1093,7 +1093,7 @@ def _remove_verify(old_inv, new_inv, who, del_pos):
 # distinct saves on the development machine: every game-written one has one hair style, one hair colour, one make-up and
 # one nail polish row for Lucia, one facial hair, beard colour and chest hair row for Jason; only edited saves have more).
 # A row at one of them that the catalogue doesn't list stayed behind: the game's own story hair (hairdata, such as
-# Lucia's 'Wavy Ponytail' a6beb8f3 and 'Light Brown' fc48b3fd), item-database cosmetics Save Garage never offers
+# Lucia's 'Wavy Ponytail' a6beb8f3 and 'Light Brown' fc48b3fd), item-database cosmetics Wockstar never offers
 # (gamewardrobeitems.NOT_OFFERED, among them two 'Nails' items), and whatever another tool wrote. So two or more rows at
 # a slot could survive the button, which is the state that sticks the salon. Now every main-list row at these slots
 # under the wardrobe row comes out too, whichever item it is. Tattoos aren't here: a character owns many tattoos in a

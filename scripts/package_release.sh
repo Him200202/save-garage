@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds the release files on a Linux machine (no CI needed):
-#   SaveGarage-<version>-windows-x64.zip   portable: official embeddable Python + dependencies, double-click to start
-#   SaveGarage-<version>-macos.zip         double-click launcher; sets up its own Python environment on first run
-#   SaveGarage-<version>-linux-x64.tar.gz  self-contained PyInstaller build
+#   Wockstar-<version>-windows-x64.zip   portable: official embeddable Python + dependencies, double-click to start
+#   Wockstar-<version>-macos.zip         double-click launcher; sets up its own Python environment on first run
+#   Wockstar-<version>-linux-x64.tar.gz  self-contained PyInstaller build
 #   SHA256SUMS.txt
 # Each package holds build.json, the build marker engine/updater.py reads to update it: its flavour and version, and for
 # Windows and macOS the app files and launchers an update replaces and a fingerprint of the Python runtime (an update
@@ -54,7 +54,7 @@ build_json() { # build_json <file> <flavour> [<runtime> <launcher> <readme>]: th
   VERSION="$VERSION" APP_LIST="${APP_FILES[*]}" python3 - "$@" <<'PY'
 import hashlib, json, os, sys
 path, flavour, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
-b = {'flavour': flavour, 'version': os.environ['VERSION']}
+b = {'flavour': flavour, 'version': os.environ['VERSION'], 'wockstar': True}
 if rest:
     rt, top = rest[0], rest[1:]
     if os.path.isdir(rt):
@@ -80,12 +80,12 @@ with open(path, 'w') as f:
 PY
 }
 
-echo "== Save Garage $VERSION"
+echo "== Wockstar $VERSION"
 [ -x .venv/bin/python ] || python3 -m venv .venv
 .venv/bin/pip install -q -r requirements.txt pyinstaller
 
 # ---------------------------------------------------------------- Windows (portable)
-WIN="$STAGE/win/SaveGarage"
+WIN="$STAGE/win/Wockstar"
 copy_app "$WIN/app"
 EMBED="$CACHE/python-$PYWIN-embed-amd64.zip"
 [ -f "$EMBED" ] || curl -sSfL -o "$EMBED" "https://www.python.org/ftp/python/$PYWIN/python-$PYWIN-embed-amd64.zip"
@@ -98,92 +98,92 @@ PYTAG=$(echo "$PYWIN" | awk -F. '{print $1$2}')
   -r requirements.txt -d "$WHEELS"
 mkdir -p "$WIN/app/python/Lib/site-packages"
 for w in "$WHEELS"/*.whl; do python3 -c "import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$w" "$WIN/app/python/Lib/site-packages"; done
-# cmd.exe reads a batch file a line at a time, so the line that runs Save Garage also ends the file: an update can then
+# cmd.exe reads a batch file a line at a time, so the line that runs Wockstar also ends the file: an update can then
 # replace this launcher while it is running
-printf '%s\r\n' '@echo off' 'title Save Garage' \
-  'echo Save Garage is starting. Your browser opens in a moment.' \
-  'echo Keep this window open while you use Save Garage. Close it, or click Quit in the page, to stop.' \
-  'set SAVEGARAGE_DESKTOP=1' \
+printf '%s\r\n' '@echo off' 'title Wockstar' \
+  'echo Wockstar is starting. Your browser opens in a moment.' \
+  'echo Keep this window open while you use Wockstar. Close it, or click Quit in the page, to stop.' \
+  'set WOCKSTAR_DESKTOP=1' \
   'if not exist "%~dp0app\engine\main.py" if exist "%~dp0.update\backup\app\engine\main.py" move "%~dp0.update\backup\app\engine" "%~dp0app\engine" >nul' \
-  '"%~dp0app\python\python.exe" "%~dp0app\engine\main.py" --open %* || pause & exit /b' > "$WIN/Start Save Garage.bat"
-printf '%s\r\n' 'Save Garage for Windows 10 and 11' '' \
-  '1. Double-click "Start Save Garage.bat". If Windows SmartScreen appears, click More info, then Run anyway.' \
+  '"%~dp0app\python\python.exe" "%~dp0app\engine\main.py" --open %* || pause & exit /b' > "$WIN/Start Wockstar.bat"
+printf '%s\r\n' 'Wockstar for Windows 10 and 11' '' \
+  '1. Double-click "Start Wockstar.bat". If Windows SmartScreen appears, click More info, then Run anyway.' \
   '2. When Windows Firewall asks about Python, allow it on private networks. Your PS5 needs to reach this PC.' \
-  '3. Your browser opens Save Garage. Follow the steps on screen.' '' \
-  'Saves and backups are kept in %LOCALAPPDATA%\SaveGarage.' \
+  '3. Your browser opens Wockstar. Follow the steps on screen.' '' \
+  'Saves and backups are kept in %LOCALAPPDATA%\Wockstar.' \
   'Full guide: see app\README.md or the project page.' > "$WIN/README.txt"
-build_json "$WIN/app/build.json" windows "$WIN/app/python" "Start Save Garage.bat" README.txt
-zip_dir "$STAGE/win" SaveGarage "$OUT/SaveGarage-$VERSION-windows-x64.zip"
+build_json "$WIN/app/build.json" windows "$WIN/app/python" "Start Wockstar.bat" README.txt
+zip_dir "$STAGE/win" Wockstar "$OUT/Wockstar-$VERSION-windows-x64.zip"
 
 # ---------------------------------------------------------------- macOS (launcher + source)
-MAC="$STAGE/mac/SaveGarage"
+MAC="$STAGE/mac/Wockstar"
 copy_app "$MAC/app"
-cat > "$MAC/Start Save Garage.command" <<'SH'
+cat > "$MAC/Start Wockstar.command" <<'SH'
 #!/bin/bash
-# Starts Save Garage. The first run sets up a private Python environment, which needs internet access.
+# Starts Wockstar. The first run sets up a private Python environment, which needs internet access.
 cd "$(dirname "$0")/app" || exit 1
 # an update cut short at the wrong moment can leave engine/ in its backup: put it back (the app then finishes the job)
 [ -f engine/main.py ] || { [ -f ../.update/backup/app/engine/main.py ] && mv ../.update/backup/app/engine engine; }
-SUPPORT="$HOME/Library/Application Support/SaveGarage"
+SUPPORT="$HOME/Library/Application Support/Wockstar"
 VENV="$SUPPORT/venv"
 PY=""
 for c in python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3; do
   if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then PY="$c"; break; fi
 done
 if [ -z "$PY" ]; then
-  echo "Save Garage needs Python 3.9 or newer. Install it from https://www.python.org/downloads/macos/ and open this again."
+  echo "Wockstar needs Python 3.9 or newer. Install it from https://www.python.org/downloads/macos/ and open this again."
   read -n 1 -s -r -p "Press any key to close."; exit 1
 fi
 mkdir -p "$SUPPORT"
 # the Python setup is kept between versions, so a version that needs a new package adds it here (issue #17)
 FRESH=""
 if [ ! -x "$VENV/bin/python" ]; then
-  echo "Setting up Save Garage for the first time. This takes a minute."
+  echo "Setting up Wockstar for the first time. This takes a minute."
   "$PY" -m venv "$VENV" || { echo "Setup failed. Check your internet connection and try again."; rm -rf "$VENV"; read -n 1 -s -r -p "Press any key to close."; exit 1; }
   FRESH=1
 fi
 if ! "$VENV/bin/python" -c 'import psutil, cryptography' 2>/dev/null; then
-  [ -n "$FRESH" ] || echo "Adding what this version of Save Garage needs. This takes a minute."
+  [ -n "$FRESH" ] || echo "Adding what this version of Wockstar needs. This takes a minute."
   if ! "$VENV/bin/python" -m pip install -q -r requirements.txt; then
     if [ -n "$FRESH" ] || ! "$VENV/bin/python" -c 'import cryptography' 2>/dev/null; then
       echo "Setup failed. Check your internet connection and try again."; rm -rf "$VENV"; read -n 1 -s -r -p "Press any key to close."; exit 1
     fi
     # only psutil is missing: everything but sending back to consoles that ask for IPv6 data still works
-    echo "Save Garage couldn't add a package it needs (check your internet connection). It starts anyway; start it again once you're online."
+    echo "Wockstar couldn't add a package it needs (check your internet connection). It starts anyway; start it again once you're online."
   fi
 fi
-echo "Save Garage is running. Keep this window open while you use it. Close it, or click Quit in the page, to stop."
-SAVEGARAGE_DESKTOP=1 exec "$VENV/bin/python" engine/main.py --open
+echo "Wockstar is running. Keep this window open while you use it. Close it, or click Quit in the page, to stop."
+WOCKSTAR_DESKTOP=1 exec "$VENV/bin/python" engine/main.py --open
 SH
-chmod +x "$MAC/Start Save Garage.command"
+chmod +x "$MAC/Start Wockstar.command"
 cat > "$MAC/README.txt" <<'TXT'
-Save Garage for macOS
+Wockstar for macOS
 
-1. Double-click "Start Save Garage.command". If macOS says it can't check the developer, right-click it, choose Open,
+1. Double-click "Start Wockstar.command". If macOS says it can't check the developer, right-click it, choose Open,
    then Open again. You only do this once.
-2. The first start sets up Save Garage (needs Python 3.9 or newer and an internet connection).
+2. The first start sets up Wockstar (needs Python 3.9 or newer and an internet connection).
 3. Allow access to devices on your local network when asked. Your PS5 needs to reach this Mac.
-4. Your browser opens Save Garage. Follow the steps on screen.
+4. Your browser opens Wockstar. Follow the steps on screen.
 
-Saves and backups are kept in ~/Library/Application Support/SaveGarage.
+Saves and backups are kept in ~/Library/Application Support/Wockstar.
 TXT
-build_json "$MAC/app/build.json" macos "$MAC/app/requirements.txt" "Start Save Garage.command" README.txt
-zip_dir "$STAGE/mac" SaveGarage "$OUT/SaveGarage-$VERSION-macos.zip"
+build_json "$MAC/app/build.json" macos "$MAC/app/requirements.txt" "Start Wockstar.command" README.txt
+zip_dir "$STAGE/mac" Wockstar "$OUT/Wockstar-$VERSION-macos.zip"
 
 # ---------------------------------------------------------------- Linux (PyInstaller)
 ./scripts/build_linux.sh >/dev/null
-cat > build_out/dist/SaveGarage/README.txt <<'TXT'
-Save Garage for Linux
+cat > build_out/dist/Wockstar/README.txt <<'TXT'
+Wockstar for Linux
 
-Run ./SaveGarage --open (or ./SaveGarage --help for options). curl must be installed.
-The PS5 protocol uses ports 1004 to 1006, which Linux keeps for root. Allow them while you use Save Garage:
+Run ./Wockstar --open (or ./Wockstar --help for options). curl must be installed.
+The PS5 protocol uses ports 1004 to 1006, which Linux keeps for root. Allow them while you use Wockstar:
   sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1004
-and set it back afterwards with ...=1024. Saves and backups are kept in ~/.local/share/SaveGarage.
+and set it back afterwards with ...=1024. Saves and backups are kept in ~/.local/share/Wockstar.
 TXT
-build_json build_out/dist/SaveGarage/build.json linux
-tar -C build_out/dist -czf "$OUT/SaveGarage-$VERSION-linux-x64.tar.gz" SaveGarage
+build_json build_out/dist/Wockstar/build.json linux
+tar -C build_out/dist -czf "$OUT/Wockstar-$VERSION-linux-x64.tar.gz" Wockstar
 
-(cd "$OUT" && sha256sum SaveGarage-* > SHA256SUMS.txt)
+(cd "$OUT" && sha256sum Wockstar-* > SHA256SUMS.txt)
 rm -rf "$STAGE"
 echo "== release files in build_out/release:"
 ls -la "$OUT"

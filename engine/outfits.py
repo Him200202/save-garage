@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Copy bundled saved outfits into Lucia's and Jason's outfit slots, and clear or replace an outfit slot (Save Garage
+"""Copy bundled saved outfits into Lucia's and Jason's outfit slots, and clear or replace an outfit slot (Wockstar
 feature module, the Wardrobe and gear section's Saved outfits part).
 
 WHERE THEY ARE (PlayerAppearance section 9653b39d)
@@ -29,7 +29,7 @@ LEFTOVERS: A NAME WITH NO GARMENTS (1.50.0)
   Jason's 11 outfit slots and 10 of Lucia's were in use by the count above, yet only one record, Jason's e251a9c6, held
   garments, and his game listed that one outfit. The other 20 were leftovers: bundled outfits' labels (Nudist, Officer
   XXX, Bird in the Hand, Soldier, Get the Chop, Mascot...; Lucia's Stripper and Get the Chop in Jason's slots) with no
-  kits, flag 0, a1205245 among them for both. So Save Garage read every slot as taken (Jason 'over') and offered no room.
+  kits, flag 0, a1205245 among them for both. So Wockstar read every slot as taken (Jason 'over') and offered no room.
   A leftover (no kits, a label other than the game's "Outfit", cbe62f7c) now counts as an empty slot: an add may write
   over it (the whole record replaced, as in an empty slot; not tested on a PS5 yet), it isn't counted towards LIMIT
   and read() lists it as empty, with 'leftover'. A naked outfit the player saved carries "Outfit" (issue #104) and still
@@ -184,7 +184,7 @@ KEY_LEN = len(b'{"$key":"0x00000000"')                          # a record's tex
 
 
 # ---------------------------------------------------------------- what Saved Outfits takes off: the car trunk tip (1.53.0)
-# PS5 (owner, 6 Dec 2026, Save Garage 1.53.0 test round, Manual save 2): worn from Wardrobe > Saved Outfits, every
+# PS5 (owner, 6 Dec 2026, Wockstar 1.53.0 test round, Manual save 2): worn from Wardrobe > Saved Outfits, every
 # outfit kept its clothes, glasses (The Cartel Heist's sunglasses, VCIA Takedown's glasses) and caps (Gone Fishing's
 # baseball cap), but lost its mask: Lucia's 1 Hole Ski Mask 44f79a15 and Creepy Woman Mask 7b4ab8f2 (both at the
 # wardrobe's mask slot, headwear_03) and Jason's black surgical mask 6fa0a94b (a costume piece; an earlier PS5 test had
@@ -355,7 +355,7 @@ def slot_words(slot):
 
 
 def _unknown(rec):
-    """Whether an outfit slot's record is one Save Garage doesn't know (UNKNOWN SLOTS): the game's record shape (RECORD),
+    """Whether an outfit slot's record is one Wockstar doesn't know (UNKNOWN SLOTS): the game's record shape (RECORD),
     but garments with no WardrobeName, or no garments, no name and a flag. False for any other record."""
     m = RECORD.fullmatch(rec)
     if not m or m.group(3) != b'00000000':
@@ -365,7 +365,7 @@ def _unknown(rec):
 
 def unknown_slots(recs):
     """{slot: the number of garments its record holds} of one character's outfit slots ({slot: record bytes}) that
-    Save Garage doesn't know (UNKNOWN SLOTS)."""
+    Wockstar doesn't know (UNKNOWN SLOTS)."""
     return {slot: len(_KITS.findall(rec)) for slot, rec in recs.items() if _unknown(rec)}
 
 
@@ -412,7 +412,7 @@ def _layout(t):
                 # an outfit slot holding garments without a name, or an empty record with a flag, is the game's record
                 # shape with values no game-written save shows: that slot alone is left alone (UNKNOWN SLOTS, 1.53.0)
                 if slot not in OUTFIT_SLOTS and named:
-                    raise _bad('%s: game slot %08x is named (this save uses a slot Save Garage treats as the game\'s own)' % (who, slot))
+                    raise _bad('%s: game slot %08x is named (this save uses a slot Wockstar treats as the game\'s own)' % (who, slot))
                 if slot not in OUTFIT_SLOTS and not kits and not named and m.group(4) != b'0':
                     raise _bad('%s: game slot %08x is empty but its flag is set' % (who, slot))
                 spans[slot] = (ra, rz)
@@ -512,7 +512,7 @@ def _plan(recs, adds, clears, places):
     by another outfit, even when its place was skipped; an outfit an outfit slot holds already (one that stays: not
     being cleared) is 'has' and written nowhere. THE 10-OUTFIT LIMIT: an outfit that would leave more than LIMIT slots
     filled is 'slot_in_use' and written nowhere, except a place into a slot that held an outfit before (a replace: the
-    count stays as it was). A slot Save Garage doesn't know (UNKNOWN SLOTS) gets no outfit, even when cleared: a place
+    count stays as it was). A slot Wockstar doesn't know (UNKNOWN SLOTS) gets no outfit, even when cleared: a place
     into it is 'slot_in_use'."""
     target = {slot: empty_text(slot) for slot in clears}
     vacant = [slot for slot in OUTFIT_ORDER if slot in clears or _vacant(slot, recs[slot])]   # leftovers too (LEFTOVERS)
@@ -568,7 +568,7 @@ def read(b):
     room for more outfits ('free': the empty listed outfit slots an add may fill, at most LIMIT less the slots in use),
     the listed slots empty ('empty', leftovers included) and the outfit slots in use ('inUse', HIDDEN included; a leftover
     is not), 'leftovers' (the slots holding a name and no garments, LEFTOVERS), 'unknownSlots' ([{'slot', 'number',
-    'pieces'}]: the outfit slots Save Garage doesn't know and leaves alone, UNKNOWN SLOTS), 'over' (True when more than LIMIT are in use: the game may not show one),
+    'pieces'}]: the outfit slots Wockstar doesn't know and leaves alone, UNKNOWN SLOTS), 'over' (True when more than LIMIT are in use: the game may not show one),
     each of the 11 outfit slots in turn ('outfitSlots': [{'slot', 'number': its place among the 11 in the save's order,
     1 to 11, as the Outfit editor numbers them (6 is HIDDEN), 'empty', 'unknown' (UNKNOWN SLOTS: only a clear is offered),
     'pieces' (how many garments it holds), 'worn' (the slot its ActiveOutfitSlot names: never

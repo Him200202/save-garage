@@ -1,13 +1,13 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Signs Save Garage releases, so the app only installs updates the maintainer published (see "Updates" in README.md).
+"""Signs Wockstar releases, so the app only installs updates the maintainer published (see "Updates" in README.md).
 
-  sign_release.py keygen                 make the release key, once: ~/.config/savegarage-release/ed25519.key (mode 600)
+  sign_release.py keygen                 make the Wockstar release key, once: ~/.config/wockstar-release/ed25519.key (mode 600)
   sign_release.py pubkey                 show the public key and its fingerprint
   sign_release.py sign <release folder>  sign SHA256SUMS.txt into SHA256SUMS.txt.sig, then check the signature
   sign_release.py verify <release folder>
 
 The signature is a raw 64-byte Ed25519 signature of SHA256SUMS.txt exactly as published; OpenSSL 3 can check it too:
-  openssl pkeyutl -verify -pubin -inkey savegarage-release.pem -rawin -in SHA256SUMS.txt -sigfile SHA256SUMS.txt.sig
+  openssl pkeyutl -verify -pubin -inkey wockstar-release.pem -rawin -in SHA256SUMS.txt -sigfile SHA256SUMS.txt.sig
 "sign" and "verify" check the signature with the public key pinned in engine/updater.py, using the same pure-Python
 code the app uses, and check that SHA256SUMS.txt is what the app accepts: every file in the folder listed with its
 SHA-256, and every name carrying the one version. The private key is never printed or copied; it is read from the key
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'engine'))
 import ed25519  # noqa: E402
 
-KEY = Path.home() / '.config' / 'savegarage-release' / 'ed25519.key'
+KEY = Path.home() / '.config' / 'wockstar-release' / 'ed25519.key'   # Wockstar's own key; never in the repo
 PKCS8 = bytes.fromhex('302e020100300506032b657004220420')      # the DER of an Ed25519 private key, before its 32 bytes
 SPKI = bytes.fromhex('302a300506032b6570032100')               # the DER of an Ed25519 public key, before its 32 bytes
 SUMS, SIG = 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig'

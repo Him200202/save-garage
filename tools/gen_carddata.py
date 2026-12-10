@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Writes engine/carddata.py, the 480 collectible cards as Save Garage needs them (1.55.0, GitHub #121): for each
+"""Writes engine/carddata.py, the 480 collectible cards as Wockstar needs them (1.55.0, GitHub #121): for each
 InfiniteCollectibles card key, the card item the game gives for it, its team (the set it belongs to), its player and
 the game's name for it.
 

@@ -32,7 +32,7 @@ def _fix_stdio():
 
 
 def _options(argv):
-    """Turn command-line flags into the SAVEGARAGE_* settings app.py reads at import."""
+    """Turn command-line flags into the WOCKSTAR_* settings app.py reads at import."""
     args = list(argv)
     while args:
         a = args.pop(0)
@@ -41,22 +41,22 @@ def _options(argv):
             raise SystemExit(0)
         if a in ('--open', '--no-browser'):
             if a == '--no-browser':
-                os.environ['SAVEGARAGE_NO_BROWSER'] = '1'
+                os.environ['WOCKSTAR_NO_BROWSER'] = '1'
             continue
         if a in ('--port', '--host', '--allow'):
             if not args:
                 raise SystemExit('%s needs a value\n\n%s' % (a, USAGE))
-            os.environ['SAVEGARAGE_' + a[2:].upper()] = args.pop(0)
+            os.environ['WOCKSTAR_' + a[2:].upper()] = args.pop(0)
             continue
         if FROZEN:                                    # launchers may add their own arguments: ignore them
             continue
         raise SystemExit('unknown option %s\n\n%s' % (a, USAGE))
-    host = os.environ.get('SAVEGARAGE_HOST', '')
-    if host and 'SAVEGARAGE_ALLOW' not in os.environ:
+    host = os.environ.get('WOCKSTAR_HOST', '')
+    if host and 'WOCKSTAR_ALLOW' not in os.environ:
         try:
             ip = ipaddress.ip_address(host)
             if not ip.is_loopback and not ip.is_unspecified:
-                os.environ['SAVEGARAGE_ALLOW'] = '127.0.0.0/8,%s' % ipaddress.ip_network('%s/24' % host, strict=False)
+                os.environ['WOCKSTAR_ALLOW'] = '127.0.0.0/8,%s' % ipaddress.ip_network('%s/24' % host, strict=False)
         except ValueError:
             raise SystemExit('--host must be an IP address, for example 192.168.1.20')
 

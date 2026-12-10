@@ -141,7 +141,7 @@ class Download(unittest.TestCase):
         return '\n'.join(l['m'] if isinstance(l, dict) else str(l) for l in self.job['log'])
 
     def download(self, files, g, b, again=False):
-        """job_retry_decrypt of a download of files, decrypted by GarlicSaves g with Save Garage's backup b."""
+        """job_retry_decrypt of a download of files, decrypted by GarlicSaves g with Wockstar's backup b."""
         if not again:
             make_download_session(self.root, time.strftime('%Y%m%d-%H%M%S'),
                                   accounts=[(44, '22222222', 'PlayerOne', 'PPSA01547', files)], chosen_entry=44)

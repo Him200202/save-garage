@@ -6,11 +6,11 @@ it is shown, and the page's Content-Security-Policy.
 - A model must be a glTF 2.0 binary with every buffer and image inside it and no extension that needs a decoder, but
   the bundled meshopt one.
 - The page's policy lets scripts come from the server and its import map only (no eval, no WebAssembly), and
-  connections go to the server, blob: and the Save Garage assets origin alone.
+  connections go to the server, blob: and the Wockstar assets origin alone.
 - three.js is vendored unmodified (the npm three@0.170.0 files, by hash), and so is meshoptimizer's plain-JavaScript
-  reference decoder (npm meshoptimizer@1.3.0), which reads the Save Garage assets' EXT_meshopt_compression without
+  reference decoder (npm meshoptimizer@1.3.0), which reads the Wockstar assets' EXT_meshopt_compression without
   WASM or a worker.
-- The Save Garage assets are https://savegarage.dev/assets3d/ unless the player sets another address or "" (off)."""
+- The Wockstar assets are https://savegarage.dev/assets3d/ unless the player sets another address or "" (off)."""
 import base64
 import email.message
 import hashlib
@@ -117,7 +117,7 @@ class Checks(unittest.TestCase):
         for raw in (b'', b'glTF', GOOD[:-4], b'GLTF' + GOOD[4:]):
             with self.assertRaises(M.Bad):
                 M.check_glb(raw)
-        # meshopt: only for the Save Garage assets, whose decoder the page bundles
+        # meshopt: only for the Wockstar assets, whose decoder the page bundles
         mo = glb({'asset': {'version': '2.0'}, 'extensionsUsed': ['EXT_meshopt_compression'], 'extensionsRequired': ['EXT_meshopt_compression']})
         self.assertTrue(M.check_glb(mo))
         with self.assertRaises(M.Bad):

@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""The Barber (Save Garage 1.55.0, Wardrobe and gear): Lucia's and Jason's hairstyle and hair colour, Jason's beard and
+"""The Barber (Wockstar 1.55.0, Wardrobe and gear): Lucia's and Jason's hairstyle and hair colour, Jason's beard and
 beard colour, and Lucia's brows and lashes, from what the game's barbers sell them and from their own story looks.
 Experimental: not tested on a PS5.
 

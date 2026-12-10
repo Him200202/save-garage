@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Builds engine/garagearmed.py: an armed build of each callable vehicle whose record Save Garage writes carries fewer
+"""Builds engine/garagearmed.py: an armed build of each callable vehicle whose record Wockstar writes carries fewer
 weapon mounts than one of the game's configurations of it (garage.py ARMED BUILDS; EXPERIMENTAL, NOT TESTED ON A PS5).
 
     python3 -I tools/gen_garagearmed.py <vehicles.json> [--check]

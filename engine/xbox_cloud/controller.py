@@ -313,7 +313,7 @@ class Controller:
         """The editor's saved edits written into the download's editable files (each edited save encoded again, its
         Save Game Header made from it), then every changed story pair checked. Returns the changed containers.
         Since 1.53.0 this also runs each time the editor saves or undoes edits (sync), not only on Send to Xbox. Before,
-        edits saved in the editor stayed in its session until a send: closing or restarting Save Garage in between
+        edits saved in the editor stayed in its session until a send: closing or restarting Wockstar in between
         (an update restart too) lost them, and Send to Xbox then said xbox_no_changes (Discord, 6 Dec 2026). A save
         whose edits were undone gets back the save the editor opened (BASE_DIR), only while the download still holds
         what the editor wrote for it: a prepared file put in the editable folder by hand stays."""
@@ -477,7 +477,7 @@ class Controller:
             raise
 
     def adopt(self, journal, restore=False):
-        """After a verified send or restore: the cloud as Save Garage read it back then (the journal's 'after' backup)
+        """After a verified send or restore: the cloud as Wockstar read it back then (the journal's 'after' backup)
         becomes the download, copied to downloads/<time> as Download saves would make it, with sent.json saying it
         came from a send. The editor stays open with its edits. Before 1.53.0 the download stayed the one from before
         the send, so the next send (more edits, or the same download again after a restart) was always refused with
@@ -550,7 +550,7 @@ class Controller:
 
     def open_folder(self, which):
         """Open the download (or backup) folder in the computer's file manager. If the folder was moved, cleaned up
-        or is on a drive that isn't connected, open the nearest folder Save Garage still has instead of doing
+        or is on a drive that isn't connected, open the nearest folder Wockstar still has instead of doing
         nothing, and say clearly when nothing can be opened at all."""
         p = self.exported if which == 'backup' else self.batch
         if not p:

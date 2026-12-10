@@ -9,7 +9,7 @@
 # files or codec are bundled." The slot files ("1", the Save Game Header, and "manifest") follow gta6-ps5-to-victory
 # by Noamb15 (MIT, see xboxsave.py), and the folders and the import zip follow how VIctory (Marvisak/VIctory) and
 # VIctory-NVIDIA (trustno1-coder/VIctory-NVIDIA), both GPL-3.0, keep and share saves, read as documentation only. The
-# rest is Save Garage's own. See CREDITS.md.
+# rest is Wockstar's own. See CREDITS.md.
 """Saves from other platforms: Xbox Series, VIctory and Whiplash. EXPERIMENTAL: NOT TESTED ON THOSE PLATFORMS YET.
 
 All of them keep GTA VI's own story saves in the Xbox format: the ASAV container of xboxsave.py, version 2. This module
@@ -38,7 +38,7 @@ there is zipped first ("backup before import ..."), then saves/ is replaced whol
 the player's settings are kept). So an import zip must hold every save the player keeps: victory_import() writes the
 player's profile zip back with only the chosen slot changed.
 
-Whiplash builds are private and have no published import procedure. Save Garage gives a Whiplash save back in the form
+Whiplash builds are private and have no published import procedure. Wockstar gives a Whiplash save back in the form
 it came: a title-folder backup (7952987A/...) as the same backup with one slot changed, to put in place of the old
 folder with the game closed; a slot on its own as its slot folder, with a newer version, to put in place of the slot's
 folder. A Whiplash build with VIctory's F1 > IMPORT SAVE takes the VIctory zip too.
@@ -73,14 +73,14 @@ PLATFORMS = ('ps5', 'xbox', 'victory', 'whiplash')
 XBOX_FORMAT = ('victory', 'whiplash', 'xbox')      # the platforms that keep the Xbox format
 PCPORT = 'pcport'                                  # a neutral PC port of the Xbox Series build: it keeps the same leaked
 #     Xbox build's save, the ASAV container (version 2) in a VIctory-layout title folder (<data>/7952987A/saves/... and
-#     storage/...), plain on disk. Save Garage opens and writes it the same way as the Xbox-format platforms above, so
+#     storage/...), plain on disk. Wockstar opens and writes it the same way as the Xbox-format platforms above, so
 #     'pcport' is offered as a source a player may say an Xbox-format save is from, and as an export target (a title
 #     folder with one slot changed, or one slot's folder). It is never a platform inspect() picks on its own.
 MAX_UPLOAD = 64 * 1024 * 1024                      # one upload: a file, or a zip of a profile or backup
 MAX_UNPACKED = 96 * 1024 * 1024                    # what the entries of a zip that are read may unpack to, together
 MAX_ENTRIES = 4096
 MERGE_VERSION = 1000                               # a slot folder's version when the player's own isn't known
-README = 'README - Save Garage.txt'
+README = 'README - Wockstar.txt'
 DEVICE_RE = re.compile(r'(?i)(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])')
 
 
@@ -205,7 +205,7 @@ def zip_members(data):
                 or name.startswith('/') or any(_bad_part(p) for p in parts)
                 or stat.S_ISLNK(info.external_attr >> 16) or info.flag_bits & 1
                 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
-            raise PlatformError('platform_bad_zip', 'an entry Save Garage does not open: %r' % name[:120])
+            raise PlatformError('platform_bad_zip', 'an entry Wockstar does not open: %r' % name[:120])
         key = '/'.join(parts).casefold()
         if key in seen:
             raise PlatformError('platform_bad_zip', 'an entry twice: %r' % name[:120])
@@ -409,7 +409,7 @@ def inspect(name, data):
     """What an upload is, without the key values: {'kind', 'platform', 'platforms', 'saves': [...], ...}. kind: jsav
     (a decrypted PS5 save), asav (a container: PS5, or Xbox format), slayer (a GarlicSaves chives.dat), xbox-zip (Save
     Game Data and Save Game Header blobs), profile (a VIctory profile zip), backup (a title-folder backup), ps5-zip (a
-    PS5 save folder zipped: Garlic Save Manager's decrypted export, or Save Garage's), files (a zip of save files), or
+    PS5 save folder zipped: Garlic Save Manager's decrypted export, or Wockstar's), files (a zip of save files), or
     unknown. platform: where it most likely comes from; platforms: where it could (the page lets the player say).
     Each save: {'id', 'slot', 'name', 'title', 'time', 'percent', 'autosave', 'version', 'encrypted', 'supported',
     'why'}. Never raises for a file it doesn't know: kind unknown, supported false, why the code."""
@@ -465,7 +465,7 @@ def _inspect_file(name, data):
         raise PlatformError('xbox_header_blob_only', 'the Save Game Header, not the save')
     if data[:1] == b'{' or data[:3] == b'\xef\xbb\xbf':
         raise PlatformError('platform_json_only', 'save data as text, without the JSAV around it')
-    raise PlatformError('xbox_not_a_save', 'not a GTA VI save Save Garage knows')
+    raise PlatformError('xbox_not_a_save', 'not a GTA VI save Wockstar knows')
 
 
 def _inspect_zip(name, data):
@@ -550,7 +550,7 @@ def parse_wgs_container(b):
 
 
 def _inspect_xbox_zip(z, members):
-    """Xbox saves as the player has them: a SARCnnnn folder with Save Game Data (and Save Game Header), as Save Garage
+    """Xbox saves as the player has them: a SARCnnnn folder with Save Game Data (and Save Game Header), as Wockstar
     writes them and as Xbox cloud save downloaders give them back (their reconstructed/ folder), or the wgs/ folder of
     those downloaders (containers.index, container.N and blobs named by GUID). One save per slot and content."""
     reader, saves, seen = _Reader(z), [], set()

@@ -139,7 +139,7 @@ def hashdb_drawables(root):
 
 
 def internal_names(manifest):
-    """{item: internal name} of every name Save Garage holds, each joaat-checked."""
+    """{item: internal name} of every name Wockstar holds, each joaat-checked."""
     cand = {}
     for g in manifest.get('garments', []):
         n = (g.get('hash_db') or {}).get('name')
@@ -181,7 +181,7 @@ def build(web3d, hashdb, catalog, fingers=None, thumbs=None):
             items[e['id']] = WHO[e['c']]
     for h, e in entry.items():
         items.setdefault(h, e['character'])
-    # and every other garment Save Garage knows: the pieces of the bundled and story outfits, the names found by
+    # and every other garment Wockstar knows: the pieces of the bundled and story outfits, the names found by
     # hashing and the tested ones (garments.build), each alone or with its model's others where its name gives the model
     def garment(h):                                               # not a bare kind word, not a hair kit
         lab = GN.LABELS.get(h)
@@ -293,9 +293,9 @@ FAMILIES: key -> [who, model, type, style, name, words, items]. key: '<L|J>:<mod
   digits) or null; name the game's English name of the style or null; words what the mesh is ('fingerless', 'long
   sleeves', 'short sleeves', 'sleeveless'); items its variants in the game's colour order.
 VARIANTS: item -> [key, colour, colour from, rgb, rgb from, looks]. colour from: 'game' (the game's name of this variant),
-  'tag' (the game's colour word for it in its outfit data) or 'derived' (Save Garage's nearest colour word to its
+  'tag' (the game's colour word for it in its outfit data) or 'derived' (Wockstar's nearest colour word to its
   colour). rgb '#rrggbb' or null; rgb from 'swatch' (the game's shop swatch), 'preset' (the game's garment preset),
-  'thumb' or 'derived' (worked out from its picture or its name). looks: Save Garage's nearest colour word to the rgb
+  'thumb' or 'derived' (worked out from its picture or its name). looks: Wockstar's nearest colour word to the rgb
   (derived, for the search: "white gloves" finds a glove the game calls khaki that looks off-white), or null.
 """
 '''

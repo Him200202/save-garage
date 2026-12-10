@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Fix Lucia's look after a story hairstyle (Save Garage feature module; tested on a PS5, see RISK): the Tools &
+"""Fix Lucia's look after a story hairstyle (Wockstar feature module; tested on a PS5, see RISK): the Tools &
 hair repair for piercings that show on her after a hair change (Discord, 1.50.0: "I changed my hair and it glitched and
 caused me to have facial piercings. I took them all off but there's one floating on my head"; Patch: "a random piercing
 in her hair").
@@ -59,7 +59,7 @@ WHAT IT CHANGES ({'lucia': {'repair': true}}, through storyhair.apply, before an
     no hair and no head): a piercing kit she has no wardrobe row for (so the game's wardrobe can't take it off), that is
     not marked worn and is not one the game's own outfits give her (STORY_PIERCINGS, or a piercing of a bundled outfit)
     is taken out ('removed', where 'outfit'). A piercing she owns stays in every outfit: she can take it off in the game;
-  * a story hairstyle kit (storyhair.STYLES, which only Save Garage writes) at a StateName other than BASE, which 1.51.0's
+  * a story hairstyle kit (storyhair.STYLES, which only Wockstar writes) at a StateName other than BASE, which 1.51.0's
     "keep the state" swap can leave, is put back to BASE ('base').
   Everything else stays byte for byte: the kit is cut out with its comma, a state's 8 digits replaced. The section is
   read back and must equal the old one with exactly those changes, other sections must be unchanged, and a new plan on

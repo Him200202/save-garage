@@ -9,11 +9,11 @@ DEFAULT_SERVER = 'https://garlicsaves.com'
 # No worker key is built in. GarlicSaves authorises each installation with the user's own account (Garlic.sign_in);
 # engine/app.py keeps the key it gives in config.json in the data folder. For development and tests only, a key can
 # come from this environment variable instead.
-DEV_KEY_ENV = 'SAVEGARAGE_DEV_WORKER_KEY'
+DEV_KEY_ENV = 'WOCKSTAR_DEV_WORKER_KEY'
 # The User-Agent of every request to GarlicSaves (GitHub #190: some networks get curl's own turned away). engine/app.py
 # puts the version in (user_agent()). Nothing about the user or the computer.
 PROJECT_URL = 'https://github.com/NotHGM/save-garage'
-USER_AGENT = 'SaveGarage (+%s)' % PROJECT_URL
+USER_AGENT = 'Wockstar (+%s)' % PROJECT_URL
 NOWIN = 0x08000000 if os.name == 'nt' else 0
 # GarlicSaves takes at most so many jobs a minute from each worker key. A rate limit that comes without a Retry-After is
 # taken to last this many seconds.
@@ -28,7 +28,7 @@ RATE_WINDOW = 60
 INSTALL_HEADER = 'X-Installation-Id'
 
 # The sign-in: GarlicSaves' device authorisation, adapted from GarlicTransfer 0.4.0 (electron/device_auth.cjs, GPL-3.0).
-DEVICE_NAME = 'Save Garage'     # what GarlicSaves calls this installation: the app's name, nothing about the computer
+DEVICE_NAME = 'Wockstar'     # what GarlicSaves calls this installation: the app's name, nothing about the computer
 SIGNIN_LIMIT = 600              # seconds a sign-in waits for the user at most (less when its code expires sooner)
 SIGNIN_EVERY = 3                # the fewest seconds between two checks, whatever interval GarlicSaves asks for
 SIGNIN_SLOWER = 5               # seconds added to the interval each time GarlicSaves asks to slow down (HTTP 429)
@@ -53,9 +53,9 @@ def valid_key(v):
 
 
 def user_agent(version):
-    """Save Garage's User-Agent for GarlicSaves: its name and version and where it comes from."""
+    """Wockstar's User-Agent for GarlicSaves: its name and version and where it comes from."""
     v = str(version or '')
-    return 'SaveGarage/%s (+%s)' % (v, PROJECT_URL) if re.fullmatch(r'[0-9A-Za-z.+-]{1,32}', v) else USER_AGENT
+    return 'Wockstar/%s (+%s)' % (v, PROJECT_URL) if re.fullmatch(r'[0-9A-Za-z.+-]{1,32}', v) else USER_AGENT
 
 
 def curl_env():
@@ -123,7 +123,7 @@ class GarlicError(Exception):
 
 
 class ClockRefused(GarlicError):
-    """One of Save Garage's own services (relayworker: the backup key service or the backup service for the save crypto)
+    """One of Wockstar's own services (relayworker: the backup key service or the backup service for the save crypto)
     refused a request because its time was too far from the service's own clock: this computer's date and time are wrong
     (HTTP 401 from the relay). Its text is fixed words and how far off the clock is. It is noted as it is raised
     (note_clock), so a job that then fails some other way, GarlicSaves' error or a timeout, can still name the clock,
@@ -148,7 +148,7 @@ def clock_refused_since(t0):
 
 
 class NotSignedIn(GarlicError):
-    """No worker key: Save Garage isn't signed in to GarlicSaves (and no development key is set)."""
+    """No worker key: Wockstar isn't signed in to GarlicSaves (and no development key is set)."""
 
     def __init__(self):
         super().__init__('not signed in to GarlicSaves')
@@ -157,7 +157,7 @@ class NotSignedIn(GarlicError):
 class SignInError(GarlicError):
     """Why a sign-in stopped. code: unreachable (no answer from GarlicSaves), rate_limited (HTTP 429 to the first
     request), unavailable (a 5xx), expired (the code ran out first, or GarlicSaves said so), refused (GarlicSaves turned
-    the sign-in down), bad_link (a sign-in link that isn't an http or https address), bad_answer (an answer Save Garage
+    the sign-in down), bad_link (a sign-in link that isn't an http or https address), bad_answer (an answer Wockstar
     doesn't understand) or cancelled. status: the HTTP status of the answer it stopped at, if any. Its text is these two
     only, never GarlicSaves' words, which could quote a key. detail: for unreachable, what curl did (Garlic.diagnose:
     its exit code and scrubbed words, which curl, whether a proxy was used), for Show details; never in the text."""
@@ -223,7 +223,7 @@ class BadResult(GarlicError):
 
 class ResultRefused(BadResult):
     """FailoverGarlic's check (the caller's) turned down what a service sent back: service is 'garlic' or 'backup',
-    error is what the check raised (for a decrypt, Save Garage's damaged-copy check: app.DamagedCopy). The reason the
+    error is what the check raised (for a decrypt, Wockstar's damaged-copy check: app.DamagedCopy). The reason the
     other service is asked, in FailoverGarlic's notify."""
 
     def __init__(self, service, error):
@@ -314,7 +314,7 @@ class Derivation:
         self.held_for = None                    # seconds the relay was to hold it without asking (OracleRelay's pause)
         self.by_local = False                   # the local worker served this derivation (key failover)
         self.by_first = False                   # ... as the user's own worker, asked before GarlicSaves (1.56.0)
-        self.local_name = None                  # who that was: 'the Save Garage relay' or 'the local worker' (its SERVICE)
+        self.local_name = None                  # who that was: 'the Wockstar relay' or 'the local worker' (its SERVICE)
         self.limited_at = None                  # when it did, a time.monotonic() value
         self.answered = None                    # True: answered, False: gave up, None: still waiting
         self.seconds = None                     # from the start until it answered or gave up
@@ -401,10 +401,10 @@ class Derivation:
         if self.by_local and self.answered:
             if self.by_first:
                 return 'Key service: your PS5 answered in %.1f s (asked first)' % secs
-            if self.local_name == 'the Save Garage relay':
-                return 'Key service: Save Garage\'s backup key service answered in %.1f s (GarlicSaves was busy or unreachable)' % secs
-            if self.local_name and 'pool' in self.local_name:     # a volunteer console in the Save Garage pool
-                return 'Key service: a community console in the Save Garage pool answered in %.1f s (GarlicSaves was busy or unreachable)' % secs
+            if self.local_name == 'the Wockstar relay':
+                return 'Key service: Wockstar\'s backup key service answered in %.1f s (GarlicSaves was busy or unreachable)' % secs
+            if self.local_name and 'pool' in self.local_name:     # a volunteer console in the Wockstar pool
+                return 'Key service: a community console in the Wockstar pool answered in %.1f s (GarlicSaves was busy or unreachable)' % secs
             return 'Key service: your PS5 answered in %.1f s (GarlicSaves was busy)' % secs
         why = self._reason(wait)
         if self.answered:
@@ -426,7 +426,7 @@ class Derivation:
         if why == 'network':
             return 'Key service: could not reach GarlicSaves (no keys after %d s, %s)' % (round(secs), n)
         if why == 'held':
-            return ('Key service: not asked, GarlicSaves was too busy for the last tries (Save Garage pauses its key '
+            return ('Key service: not asked, GarlicSaves was too busy for the last tries (Wockstar pauses its key '
                     'requests for %d s)' % (self.held_for or 0))
         return 'Key service: no answer after %d s (%s)' % (round(secs), n)
 
@@ -451,9 +451,9 @@ class Derivations:
 
 
 class Health:
-    """How GarlicSaves has been answering this installation lately, measured on Save Garage's own requests only (nothing
+    """How GarlicSaves has been answering this installation lately, measured on Wockstar's own requests only (nothing
     is sent to find out): the newest set of transfer keys and the newest decrypt, encrypt or re-sign job. For the status
-    pill, so a player can see when GarlicSaves is slow or busy, which isn't Save Garage's doing. Timings only."""
+    pill, so a player can see when GarlicSaves is slow or busy, which isn't Wockstar's doing. Timings only."""
     WINDOW = 900                # seconds an observation counts for
     KEYS_SLOW = 10              # keys that took this many seconds or more: slow (the transfer code waits 30 s for them)
     JOB_SLOW, JOB_BUSY = 60, 180    # a job that waited in GarlicSaves' queue this many seconds: slow, busy
@@ -499,14 +499,14 @@ class Health:
 
 
 class LimitStore:
-    """GarlicSaves' rate limit and Save Garage's pauses for it, kept in a file in the data folder (1.56.0), so a restart
+    """GarlicSaves' rate limit and Wockstar's pauses for it, kept in a file in the data folder (1.56.0), so a restart
     doesn't forget them and ask GarlicSaves again at once: on 30 Nov GarlicSaves asked for an hour (Retry-After 3600,
-    issue #49), and a restart of Save Garage asked again straight away. Each is kept as the wall-clock time it ends:
+    issue #49), and a restart of Wockstar asked again straight away. Each is kept as the wall-clock time it ends:
       limited     a rate limit GarlicSaves announced (Garlic.limited_until)
       queueBusy   the backup goes first after a long queue or an outage (Garlic.queue_busy_until)
       relayPause  the key relay asks GarlicSaves nothing after it was too busy twice in a row (OracleRelay.PAUSE)
     Read back, each is cut to at most MAX seconds from now (each one's own longest span), so a wrong clock, or one set
-    back, can never keep Save Garage from GarlicSaves for longer than GarlicSaves itself could ask. Only times are kept:
+    back, can never keep Wockstar from GarlicSaves for longer than GarlicSaves itself could ask. Only times are kept:
     nothing about the user, the sign-in or a save. A file that can't be read or written is the same as none."""
     MAX = {'limited': 3600, 'queueBusy': 600, 'relayPause': 30}     # relayPause: OracleRelay.PAUSE
 
@@ -632,7 +632,7 @@ class Garlic:
         """The proxy the environment sets for the server's scheme, as curl picks it: https_proxy (or HTTPS_PROXY) for an
         https:// server, http_proxy for an http:// one. Before 1.56.0 an https:// server fell back to http_proxy, which
         curl itself never uses for HTTPS: with only http_proxy set (to a proxy that is off, or one that can't do HTTPS),
-        Save Garage went to the proxy while curl in a terminal went straight to GarlicSaves (GitHub #190). curl still
+        Wockstar went to the proxy while curl in a terminal went straight to GarlicSaves (GitHub #190). curl still
         honours NO_PROXY for a proxy given with -x. with_source: (proxy, the variable's name or None)."""
         scheme = 'http' if str(server).lower().startswith('http://') else 'https'
         v = urllib.request.getproxies().get(scheme) or ''
@@ -1659,7 +1659,7 @@ class OracleRelay:
                     paused = self._paused_until
         if paused is not None:
             self._keep_pause(paused)
-            self.log('Key service: GarlicSaves was too busy for %d tries in a row, so Save Garage asks it nothing '
+            self.log('Key service: GarlicSaves was too busy for %d tries in a row, so Wockstar asks it nothing '
                      'for %d s' % (self.BUSY_IN_A_ROW, self.PAUSE))
 
 
@@ -1690,7 +1690,7 @@ def _discard(path):
 
 
 class FailoverGarlic:
-    """GarlicSaves with a fallback for the save crypto: a worker on the user's own console, or Save Garage's backup
+    """GarlicSaves with a fallback for the save crypto: a worker on the user's own console, or Wockstar's backup
     service (relayworker.RelayCrypto). Every other attribute is GarlicSaves' own. .failovers counts the backup's tries.
 
     With a fallback the user lets step in (allowed), decrypt, encrypt and resign are a race of at most two tries, one per
@@ -1732,7 +1732,7 @@ class FailoverGarlic:
     RETRYABLE = (RateLimited, Unavailable, NetworkError, JobTimedOut, BadResult)
     # a job GarlicSaves' worker ran and failed in a way that is about its own console, not the save: tried once on the
     # fallback (another console) too. 'Cannot finalize the populated CoW image' is the encrypt worker's last step (the
-    # kernel's CoW conversion of the filled image); what Save Garage sends is checked for it first (encsave.check_cow).
+    # kernel's CoW conversion of the filled image); what Wockstar sends is checked for it first (encsave.check_cow).
     # When the fallback fails as well, GarlicSaves' own error is the one raised, so the page names it (enc_cow_failed).
     WORKER_FAILED = ('populated CoW image',)
     EARLY_HOLD = 300        # seconds with no hedge after the fallback was busy, limiting or unreachable on one

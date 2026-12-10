@@ -92,7 +92,7 @@ class SuccessMeansTheFilesWent(Harness):
         self.assertEqual(error.code, 'upload_failed')
 
     def test_a_finish_and_close_without_any_file_never_end_well(self):
-        # the PS5's own "transfer complete" path, with no file taken from Save Garage
+        # the PS5's own "transfer complete" path, with no file taken from Wockstar
         calls, _, error, _ = self.send(CATALOGUE + ECHO + FINISH + CLOSE)
         self.assertEqual(error.code, 'upload_failed')
         self.assertEqual(calls[-1].kwargs.get('hint'), 'upload_save_on_ps5')
@@ -310,10 +310,10 @@ class Page(unittest.TestCase):
     def test_the_load_guide_warns_about_the_old_date(self):
         self.assertIn('Load Game may still show the old date', body('function loadGuide('))
 
-    TEXTS = ['Next: the PS5 connects', 'Next: Save Garage sends your save', 'Last: the PS5 confirms it took every file',
+    TEXTS = ['Next: the PS5 connects', 'Next: Wockstar sends your save', 'Last: the PS5 confirms it took every file',
              'The PS5 didn’t take the save',
-             'The PS5 stopped asking for the save, so Save Garage stopped waiting. The PS5 didn’t take the save, and your edits are still on this computer.',
-             'The PS5 connected and read the save list, then stopped asking for the save. Nothing came from it for several minutes, so Save Garage stopped waiting. Your edits are still on this computer.',
+             'The PS5 stopped asking for the save, so Wockstar stopped waiting. The PS5 didn’t take the save, and your edits are still on this computer.',
+             'The PS5 connected and read the save list, then stopped asking for the save. Nothing came from it for several minutes, so Wockstar stopped waiting. Your edits are still on this computer.',
              'Back out of Data Transfer on the PS5, then turn the PS5 off fully and on again.', 'Power, then Turn Off PS5. Not rest mode.',
              'Turn on Send over IPv4 and send again.',
              'Some PS5s ask to get the save over IPv6, which some home networks block. The button below does both.',

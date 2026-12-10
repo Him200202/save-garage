@@ -1,6 +1,6 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Reveal the map: clear the fog of war from every map region Save Garage knows, or from all but one named region
-(Save Garage feature module).
+"""Reveal the map: clear the fog of war from every map region Wockstar knows, or from all but one named region
+(Wockstar feature module).
 
 WHAT IT CHANGES
   * FogOfWar section 6ac593ca (code block): {dataVersion 9, regions: [{regionId $0xbf2c8a79, regionType $0x9e96c714}]}.
@@ -42,7 +42,7 @@ WHY 'REGION VISITED' (the trophy didn't come with the map alone: .88888. on Disc
     copies of the PPSA01547 save) all 52 'Region visited' rows are true. In the owner's playthrough saves they are
     true for 2 to 23 regions, and a region marked visited is always on the map list (43 saves, no exception).
   * A shared save with all 889 regions on its map but only 14 regions visited is an editor's work (the game never
-    writes that), and Save Garage's own full reveals look the same. No stat counts the regions: no row equals the map
+    writes that), and Wockstar's own full reveals look the same. No stat counts the regions: no row equals the map
     or visited count across the saves. So the flags are the one thing the game keeps for a revealed map that the
     plain reveal didn't set. Whether the trophy checks them when the save loads or only when a region is entered isn't
     known, which is why leaving one region for the game is offered.
@@ -66,11 +66,11 @@ EVIDENCE FROM THE SAVES (20 saves holding 43 to 719 regions)
     map is still being explored, so it doesn't follow the list one for one; a fully revealed map has all 52 true.
 
 REFUSED (FeatureError, nothing written): fog_version (dataVersion is not 9); fog_entry (an entry with other keys, a type
-  other than 1 or 2, an id that isn't an unsigned 32-bit number, or a region Save Garage knows listed with the other
+  other than 1 or 2, an id that isn't an unsigned 32-bit number, or a region Wockstar knows listed with the other
   type); fog_repeat (an id listed twice); layout_changed (the section isn't shaped as above); fog_leave_visited (the
   region to leave is visited already, or the save has no 'Region visited' row for it); fog_leave_revealed (the region
   to leave is on the map list already); bad_request. A region the save
-  has that Save Garage doesn't know is kept as it is (none is known to exist).
+  has that Wockstar doesn't know is kept as it is (none is known to exist).
 
 RISK: tested for the map (one section, appends only): on a PS5 after title update 930.087.001 (30 Nov 2026) the
 whole map showed as explored. Leaving a region: tested on a PS5 by .88888. (1.49.0), entering the region left popped
@@ -244,7 +244,7 @@ def _choice(choice):
 
 
 def apply(b, choice):
-    """choice: 'known' (every region Save Garage knows) or {'leave': '<region name>'} (every named region but that one,
+    """choice: 'known' (every region Wockstar knows) or {'leave': '<region name>'} (every named region but that one,
     which must not be visited yet nor on the map list, and only the cells known not to be its own: CLEAR) -> (new
     bytes, log). A second run finds nothing to add."""
     leave = _choice(choice)

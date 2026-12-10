@@ -1,6 +1,6 @@
 # Save Garage - Copyright (C) 2026 CoreyLyu76 (gta6-save-editor) and NotHGM - GNU GPL v3; NotHGM's parts also carry
 # the additional terms in NOTICE. See LICENSE.
-"""Save Garage local service. The web UI only talks to the /api endpoints here; see docs/API.md."""
+"""Wockstar local service. The web UI only talks to the /api endpoints here; see docs/API.md."""
 import atexit, json, os, sys, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, ipaddress, math, secrets, hashlib, queue, filecmp, tempfile
 from contextlib import closing
 from functools import lru_cache
@@ -16,9 +16,9 @@ import models3d
 MAX_RECOVERY = 32 * 1024 * 1024
 
 FROZEN = getattr(sys, 'frozen', False)
-# Desktop mode (packaged builds, or the portable launchers set SAVEGARAGE_DESKTOP=1): per-user data folder,
+# Desktop mode (packaged builds, or the portable launchers set WOCKSTAR_DESKTOP=1): per-user data folder,
 # a Quit button in the UI and an automatic exit when the page has been closed for a while.
-DESKTOP = FROZEN or os.environ.get('SAVEGARAGE_DESKTOP') == '1'
+DESKTOP = FROZEN or os.environ.get('WOCKSTAR_DESKTOP') == '1'
 ROOT = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parent.parent)
 VENDOR, UI = ROOT / 'vendor', ROOT / 'ui'
 MAC = sys.platform == 'darwin'
@@ -29,7 +29,7 @@ elif os.name == 'nt':
     APP_SUPPORT = Path(os.environ.get('LOCALAPPDATA', str(Path.home())))
 else:
     APP_SUPPORT = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
-DATA = APP_SUPPORT / 'SaveGarage' if DESKTOP else ROOT / 'data'
+DATA = APP_SUPPORT / 'Wockstar' if DESKTOP else ROOT / 'data'
 # GarlicTransfer (Electron) user-data folder, used to reuse a pairing it already made.
 if MAC:
     GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer'
@@ -38,28 +38,28 @@ elif os.name == 'nt':
 else:
     GT_DIR = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'garlic-transfer'
 VERSION = '1.56.0'
-PORT = int(os.environ.get('SAVEGARAGE_PORT', '7283'))          # 7283 spells SAVE on a phone keypad
-# The UI listens on this computer only unless SAVEGARAGE_HOST says otherwise. SAVEGARAGE_ALLOW lists the client
+PORT = int(os.environ.get('WOCKSTAR_PORT', '7283'))          # 7283 spells SAVE on a phone keypad (kept: existing installs and docs use it)
+# The UI listens on this computer only unless WOCKSTAR_HOST says otherwise. WOCKSTAR_ALLOW lists the client
 # networks that may use the UI and API (default: this computer). The Host and Origin checks below also accept
-# the SAVEGARAGE_HOST address.
-BIND = os.environ.get('SAVEGARAGE_HOST', '127.0.0.1')
-ALLOW_NETS = [ipaddress.ip_network(n.strip(), strict=False) for n in os.environ.get('SAVEGARAGE_ALLOW', '127.0.0.0/8').split(',') if n.strip()]
+# the WOCKSTAR_HOST address.
+BIND = os.environ.get('WOCKSTAR_HOST', '127.0.0.1')
+ALLOW_NETS = [ipaddress.ip_network(n.strip(), strict=False) for n in os.environ.get('WOCKSTAR_ALLOW', '127.0.0.0/8').split(',') if n.strip()]
 OK_HOSTS = ['127.0.0.1', 'localhost'] + ([BIND] if BIND not in ('', '0.0.0.0', '127.0.0.1', 'localhost') else [])
-# The desktop apps start the engine on a random port with a session token in SAVEGARAGE_TOKEN. Every request must then
-# carry it: the app's own calls as the X-SaveGarage-Token header, the page as the cookie that GET /?sg_token=<token>
+# The desktop apps start the engine on a random port with a session token in WOCKSTAR_TOKEN. Every request must then
+# carry it: the app's own calls as the X-Wockstar-Token header, the page as the cookie that GET /?sg_token=<token>
 # sets (in the app's window or in the default browser). Other users of this computer, and programs that weren't given
-# the token, get 403. Without SAVEGARAGE_TOKEN nothing changes.
-TOKEN = os.environ.get('SAVEGARAGE_TOKEN', '')
+# the token, get 403. Without WOCKSTAR_TOKEN nothing changes.
+TOKEN = os.environ.get('WOCKSTAR_TOKEN', '')
 if TOKEN and not re.fullmatch(r'[A-Za-z0-9_-]{32,128}', TOKEN):
-    raise SystemExit('SAVEGARAGE_TOKEN must be 32 to 128 letters, digits, - or _')
+    raise SystemExit('WOCKSTAR_TOKEN must be 32 to 128 letters, digits, - or _')
 COOKIE = 'sg_session_%d' % PORT                 # one per port: a browser sends 127.0.0.1's cookies to every port
 # the desktop app that started this engine, "<platform>/<version>" (state.shell), else ''
-SHELL = os.environ.get('SAVEGARAGE_SHELL', '')
+SHELL = os.environ.get('WOCKSTAR_SHELL', '')
 SHELL = SHELL if re.fullmatch(r'[a-z][a-z-]{0,15}/[0-9][0-9.]{0,15}', SHELL) else ''
 # what a browser without the session cookie gets for a page: an old tab of a desktop app's session, or a copied address
-CLOSED_PAGE = ('<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>Save Garage</title>'
-               '<body style="font:16px system-ui,sans-serif;background:#100f27;color:#f8f0e8;margin:3em">'
-               '<h1>This Save Garage page has closed</h1><p>Open Save Garage again from its app.</p></body>').encode('utf-8')
+CLOSED_PAGE = ('<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>Wockstar</title>'
+               '<body style="font:16px system-ui,sans-serif;background:#000000;color:#ffffff;margin:3em">'
+               '<h1>This Wockstar page has closed</h1><p>Open Wockstar again from its app.</p></body>').encode('utf-8')
 # the page's own file types, named here rather than by the system's MIME table (Windows can map .js to text/plain, which
 # a module script with nosniff refuses)
 STATIC_TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -97,7 +97,7 @@ if not isinstance(CFG, dict):
 # docs/API.md). The worker key it gives is kept with the installation ID and the username in config.json in the data
 # folder, as "garlicSaves", in a file only its owner can read (mode 600), and is sent nowhere but GarlicSaves: never to
 # the page, the job log or an error. The update install and rollback (bootstrap.py) never touch the data folder's
-# config.json. A key in SAVEGARAGE_DEV_WORKER_KEY, for development and tests only, takes the stored key's place.
+# config.json. A key in WOCKSTAR_DEV_WORKER_KEY, for development and tests only, takes the stored key's place.
 SIGNED_IN = 'garlicSaves'                                   # its entry in config.json
 DEV_KEY = os.environ.get(garlic.DEV_KEY_ENV) if garlic.valid_key(os.environ.get(garlic.DEV_KEY_ENV)) else None
 
@@ -115,7 +115,7 @@ def stored_signin(cfg):
 ACCOUNT = {'signin': stored_signin(CFG)}                     # the stored sign-in, or None
 G = garlic.Garlic(CFG.get('serverUrl'), DEV_KEY or (ACCOUNT['signin'] or {}).get('key'), CFG.get('proxy'),
                   install_id=None if DEV_KEY else (ACCOUNT['signin'] or {}).get('installation'))
-G.user_agent = garlic.user_agent(VERSION)                   # GitHub #190: Save Garage's own, not curl's
+G.user_agent = garlic.user_agent(VERSION)                   # GitHub #190: Wockstar's own, not curl's
 
 
 def _codec_keys():
@@ -132,7 +132,7 @@ def _codec_keys():
 # (engine/localworker.py), set on the Sign in step and kept in config.json as
 #     "worker": {"mode": "local", "host": "<address>", "keyPort": 9022, "jobPort": 9023, "use": "first" | "busy"}
 # The order the services are asked in:
-#   "use": "first"  the user's worker, then GarlicSaves, then Save Garage's relay at savegarage.dev (keys, and the backup
+#   "use": "first"  the user's worker, then GarlicSaves, then Wockstar's relay at savegarage.dev (keys, and the backup
 #                   service for the save crypto) while the backup switch is on. GarlicSaves (and the relay behind it)
 #                   only steps in when the worker fails or times out.
 #   "use": "busy"   GarlicSaves, then the user's worker in the relay's place, as before 1.56.0 (and what a setting
@@ -140,7 +140,7 @@ def _codec_keys():
 #   no worker       GarlicSaves, then the relay, exactly as before.
 # Without a GarlicSaves sign-in the user's worker is asked first either way (nothing else could do the job). It does the
 # save crypto only in an official build with the codec keys (_codec_keys); otherwise it gives the transfer keys only,
-# and decrypt and encrypt stay with GarlicSaves. The backends are built by build_backends() as Save Garage starts, and
+# and decrypt and encrypt stay with GarlicSaves. The backends are built by build_backends() as Wockstar starts, and
 # again when the setting changes (apply_worker_setting): no restart is needed.
 OWN_STATS = {'keys': 0, 'decrypt': 0, 'encrypt': 0, 'resign': 0}      # what the user's worker has done since start
 OWN_CHECK = {'result': None, 'at': None, 'setting': None}          # its last Test connection or key check
@@ -162,7 +162,7 @@ def _own_worker():
 
 
 def _relay_keys():
-    """Save Garage's own key relay at savegarage.dev when this is an official build (it carries a signing token; a
+    """Wockstar's own key relay at savegarage.dev when this is an official build (it carries a signing token; a
     source build or fork has none and gets None). Keys only: nothing of a save ever goes to it."""
     try:
         import relayworker
@@ -174,7 +174,7 @@ def _relay_keys():
 
 def _failover_backend(own=None, use=None):
     """The backend that steps in for the transfer keys when GarlicSaves is rate limited, busy or too slow (the key
-    relay's `local`): the user's own worker when it is used only then ("busy"), else Save Garage's own relay
+    relay's `local`): the user's own worker when it is used only then ("busy"), else Wockstar's own relay
     (_relay_keys). GarlicSaves stays primary; this only steps in. With the user's worker asked first ("first") the
     relay is what steps in for GarlicSaves behind it. own, use: _own_worker()'s, read from config.json when not given."""
     if own is None and use is None:
@@ -304,7 +304,7 @@ def crypto_failover(op, phase, error):
     if phase == 'start' and isinstance(refused, DamagedCopy):
         log('GarlicSaves sent back a damaged copy (%s), so %s is decrypting it' % (refused, service))
     elif phase == 'start' and refused is not None:
-        log("GarlicSaves sent back a result that failed Save Garage's check, so %s is doing the %s" % (service, op))
+        log("GarlicSaves sent back a result that failed Wockstar's check, so %s is doing the %s" % (service, op))
     elif phase == 'start' and isinstance(error, garlic.QueueBusy):
         log("GarlicSaves hasn't finished this %s yet (%s), so %s is trying it too; the first good result is used, and "
             "only that one" % (op, error, service))
@@ -339,7 +339,7 @@ def crypto_failover(op, phase, error):
     elif isinstance(refused, DamagedCopy):
         log('%s sent back a damaged copy too (%s)' % (service, refused))
     elif refused is not None:
-        log("%s's result failed Save Garage's check too" % service)
+        log("%s's result failed Wockstar's check too" % service)
     else:
         log("%s couldn't %s it either: %s" % (service, op, str(error)[:200]))
 
@@ -378,7 +378,7 @@ def _own_why(error):
     if isinstance(refused, DamagedCopy):
         return 'it sent back a damaged copy (%s)' % refused
     if refused is not None:
-        return "what it sent back failed Save Garage's check"
+        return "what it sent back failed Wockstar's check"
     text = str(error)
     if type(error).__module__ == 'localworker' and text:
         return (text[len('network: '):] if text.startswith('network: ') else text)[:200]
@@ -424,7 +424,7 @@ def _key_fallback(local):
     allowed); the pool keeps its separate keys consent. With no pool service this is `local` itself, byte-for-byte."""
     if POOL_KEYS is None:
         return local                                    # byte-for-byte #200: the single bare key fallback (or None)
-    is_relay = getattr(local, 'SERVICE', '') == 'the Save Garage relay'
+    is_relay = getattr(local, 'SERVICE', '') == 'the Wockstar relay'
     ms = []
     if local is not None and not is_relay:
         ms.append(poolrouting.Member(local))            # the user's own worker as the key fallback: always allowed
@@ -455,7 +455,7 @@ def _crypt_fallback(fallback, backup):
 def build_backends():
     """The services, from config.json (see above): {'own', 'use', 'local' (the key relay's fallback), 'crypto' (the
     user's worker when it does the save crypto), 'backup', 'fallback' (GarlicSaves' fallback for the save crypto),
-    'W'}. Without a worker of the user's own and with the pool off: exactly what Save Garage built before 1.56.0. 'local'
+    'W'}. Without a worker of the user's own and with the pool off: exactly what Wockstar built before 1.56.0. 'local'
     and 'fallback' stay the single #200 services; the pool is folded into the relay's `local` and into W's fallback by
     _key_fallback / _crypt_fallback, so one ordered chain carries the user's own worker, the pool and the backup."""
     own, use = _own_worker()
@@ -621,7 +621,9 @@ def load_signin():
 UPDATER = updater.Updater(VERSION, updater.detect(ROOT, VERSION, DESKTOP), proxy=G.proxy,
                           busy=lambda: JOB['status'] == 'running', auto=CFG.get('autoUpdate', True) is not False,
                           skip=CFG.get('skipVersion'))
-RESTART = threading.Event()                                 # set by /api/update/restart: main() starts Save Garage again
+if UPDATER.layout.mode == 'install':
+    updater.record_current(UPDATER.dir, UPDATER.layout)   # local copy of this build's metadata, for offline rollback
+RESTART = threading.Event()                                 # set by /api/update/restart: main() starts Wockstar again
 SRV = {'s': None}
 
 STATE = {'console': None, 'paired': False, 'pairingStatus': 'unpaired', 'session': None, 'user': None, 'entryId': None, 'title': None, 'fileCount': 0,
@@ -690,7 +692,7 @@ LIMITS_FILE = 'garlic-limits.json'             # in the data folder: GarlicSaves
 def keep_limits():
     """From now on keep GarlicSaves' rate limit, the backup-first span and the key relay's pause in the data folder
     (garlic.LimitStore, 1.56.0), and take up the ones still on from before a restart, so a restart doesn't ask GarlicSaves
-    again during a limit. Called once as Save Garage starts (main), before the key relay is made. Says in the log what
+    again during a limit. Called once as Wockstar starts (main), before the key relay is made. Says in the log what
     it took up: times only."""
     got = G.keep_limits(garlic.LimitStore(DATA / LIMITS_FILE))
     now = time.monotonic()
@@ -701,16 +703,16 @@ def keep_limits():
 
 
 def key_backup_allowed():
-    """Whether the maintainer key relay may be asked (1.52.0): a worker on the user's own console always; Save Garage's
+    """Whether the maintainer key relay may be asked (1.52.0): a worker on the user's own console always; Wockstar's
     relay at savegarage.dev (the backup key service) only while the user lets the backup service step in (backup_on).
     The pool has its own, separate consent (pool_keys_allowed). KEY_CHAIN wires these as per-member gates; this helper
     stays as the maintainer-relay gate the chain uses and the one the page and tests read."""
-    return getattr(LOCAL_WORKER, 'SERVICE', '') != 'the Save Garage relay' or backup_on()
+    return getattr(LOCAL_WORKER, 'SERVICE', '') != 'the Wockstar relay' or backup_on()
 
 
 # ---------------- the transfer keys before a send-back (1.56.0) ----------------
 # 8 Dec 2026, four players on 1.55.0: a send-back started while GarlicSaves had no worker free ("no worker free after
-# 30 s"), then Save Garage paused its key requests, and the PS5 showed "can't transfer data" or NW-102254-4. They had
+# 30 s"), then Wockstar paused its key requests, and the PS5 showed "can't transfer data" or NW-102254-4. They had
 # deleted the save on the PS5 first, as the Send back step says, so the console was left with none (the edits were
 # safe on the computer). Now the Send back step asks key_service_check before it shows the delete step, and job_upload
 # refuses to start (key_service_busy) while the keys can't come: the relay's pause, a rate limit, or GarlicSaves' newest
@@ -966,7 +968,7 @@ GARLIC_REFUSED = {'rate_limited': 'garlic_rate_limited', 'key_disabled': 'garlic
 # A save job the worker ran and failed (garlic.JobFailed, from GarlicSaves, the backup service or the PS5 helper) whose
 # message is known gets its own code; any other stays 'internal' with its traceback. 'Cannot finalize the populated CoW
 # image' is the encrypt worker's last step (GarlicTransfer worker.c, chives_ppr_convert_cow): the filled image could not
-# be grown to its size and given its system region on the worker's console. What Save Garage sends is checked for that
+# be grown to its size and given its system region on the worker's console. What Wockstar sends is checked for that
 # step before it goes (encsave.check_cow, enc_cow_layout), so this one is the worker's; nothing was made or changed.
 JOB_FAILED_CODES = (('populated CoW image', 'enc_cow_failed'),)
 
@@ -985,7 +987,7 @@ CLOCK_KEEPS = ('cancelled', 'backup_clock', 'busy', 'not_signed_in', 'not_paired
 
 def start_job(kind, fn):
     with LOCK:
-        if JOB['status'] == 'running' or RESTART.is_set():      # nothing new starts while Save Garage restarts
+        if JOB['status'] == 'running' or RESTART.is_set():      # nothing new starts while Wockstar restarts
             raise Fail('busy')
         JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', needPower=False, progress=None, error=None, hint=None, accounts=None,
                    wait=None, log=[], slotFile=None, slotIndex=None, slotCount=None, keyBusy=False, backup=[], crypto={},
@@ -995,7 +997,7 @@ def start_job(kind, fn):
     t0 = time.monotonic()
 
     def clock_first(code, detail):
-        """1.55.0: when one of Save Garage's relays refused a request of this job for this computer's clock (HTTP 401,
+        """1.55.0: when one of Wockstar's relays refused a request of this job for this computer's clock (HTTP 401,
         garlic.ClockRefused, either relay), the job ends with backup_clock whatever else failed after it (GarlicSaves'
         error, a timeout): the clock is the cause the player can fix. A Cancel stays a Cancel, and so do the endings that
         are about the player's own steps or the save, not a service (CLOCK_KEEPS)."""
@@ -1260,7 +1262,7 @@ def sign_out():
 
 
 def garlic_state():
-    """state.garlic for the page (docs/API.md): whether Save Garage is signed in to GarlicSaves, and how a sign-in is
+    """state.garlic for the page (docs/API.md): whether Wockstar is signed in to GarlicSaves, and how a sign-in is
     going. Never the key."""
     with LOCK:
         a, s = ACCOUNT['signin'], dict(SIGNIN)
@@ -1273,7 +1275,7 @@ def garlic_state():
 
 
 def garlic_health():
-    """state.garlicHealth for the status pill (docs/API.md): how GarlicSaves has been answering Save Garage's own requests
+    """state.garlicHealth for the status pill (docs/API.md): how GarlicSaves has been answering Wockstar's own requests
     lately (garlic.Health: nothing is sent to find out), or the rate limit it has put on this sign-in. Timings only.
     None until there is something to say."""
     if G.limited():
@@ -1288,14 +1290,14 @@ def failover_state():
     """state.failover for the usage view (private): only present when a local worker is configured. How GarlicSaves is
     answering, and how many key requests the local worker has served because GarlicSaves couldn't. Counts and timings
     only; nothing about a save or an account. With a worker of the user's own (1.56.0): how it is used ('use'), what it
-    has done since Save Garage started ('own': keys and save jobs) and the save jobs GarlicSaves' side did in its place
+    has done since Wockstar started ('own': keys and save jobs) and the save jobs GarlicSaves' side did in its place
     ('toGarlic', "first" only)."""
     if OWN is not None:
         r = RELAY['r']
         out = {'worker': True, 'kind': 'worker', 'use': OWN_USE, 'localKeys': OWN_STATS['keys'], 'garlic': garlic_health(),
                'host': OWN.host, 'own': dict(OWN_STATS), 'crypto': _CRYPTO_FALLBACK is not None}
         if OWN_USE == 'first' and LOCAL_WORKER is not None:
-            out['relayKeys'] = getattr(r, 'local_keys', 0) if r else 0   # Save Garage's relay, behind GarlicSaves
+            out['relayKeys'] = getattr(r, 'local_keys', 0) if r else 0   # Wockstar's relay, behind GarlicSaves
         side = _garlic_side()
         if isinstance(side, garlic.FailoverGarlic) and side.fallback is OWN:
             out['saveJobs'] = dict(side.failovers)         # tries it made because GarlicSaves couldn't
@@ -1305,7 +1307,7 @@ def failover_state():
     if LOCAL_WORKER is None:
         return None
     r = RELAY['r']
-    kind = 'relay' if getattr(LOCAL_WORKER, 'SERVICE', '') == 'the Save Garage relay' else 'worker'
+    kind = 'relay' if getattr(LOCAL_WORKER, 'SERVICE', '') == 'the Wockstar relay' else 'worker'
     out = {'worker': True, 'kind': kind, 'localKeys': getattr(r, 'local_keys', 0) if r else 0,
            'garlic': garlic_health(), 'host': (CFG.get('worker') or {}).get('host') if kind == 'worker' else None}
     if isinstance(W, garlic.FailoverGarlic):            # decrypt/encrypt/resign the worker did because GarlicSaves couldn't
@@ -1533,7 +1535,7 @@ def _select_console(c):
             restore_session()
         except Exception as e:
             log('restore skipped: %r' % e)
-        if JOB['status'] != 'running':      # what a recovery cut short by closing Save Garage left
+        if JOB['status'] != 'running':      # what a recovery cut short by closing Wockstar left
             sweep_recoveries(console_dir() / 'sessions')
         (DATA / 'last_console.json').write_text(json.dumps({'host': c['host']}), 'utf-8')
 
@@ -1598,7 +1600,7 @@ DECRYPT_TRIES = 3                       # decrypts of one slot, in all, before i
 class Unreadable(Exception):
     """A story slot that can't be read: why is 'damaged' (GarlicSaves kept sending back a copy that isn't a save),
     'decrypt' (the decrypt job itself failed on this file, garlic.JobFailed: 'No saves could be decrypted' for an
-    Autosave whose manual saves decrypted fine), 'layout' (a save, but not laid out the way Save Garage knows) or
+    Autosave whose manual saves decrypted fine), 'layout' (a save, but not laid out the way Wockstar knows) or
     'empty' (1.53.0: a good copy of a slot the game hasn't saved anything in, empty_copy()).
     backup: Save Garage's backup service was asked for this slot too and sent back a damaged copy as well (1.52.0)."""
 
@@ -1627,7 +1629,7 @@ def empty_copy(name, top):
     """Whether a decrypted slot folder is a good copy of a slot with no save in it (1.53.0, GitHub #157). The Autosave's
     memory.dat is a fixed 2 MiB file that starts out as zeros, and the game writes its save container (ASAV) from byte 0
     (every Autosave seen, 40 copies from three title IDs, holds one at 0 and only there). Until the game saves there, or
-    for a PS5 account that opened the game without saving, the file is still zeros. GarlicSaves and Save Garage's backup
+    for a PS5 account that opened the game without saving, the file is still zeros. GarlicSaves and Wockstar's backup
     service both hand such a file back as it is, so asking them again can't help: its first EMPTY_HEAD bytes are zero
     and chives.dat (the file as the game wrote it, when the service keeps it) holds no ASAV either. A damaged copy
     (issue #11: a save file starting with ASAV, chives.dat missing) never looks like this."""
@@ -2522,7 +2524,7 @@ def summarize(plog):
     return out
 
 
-RESTORE_HOURS = float(os.environ.get('SAVEGARAGE_RESTORE_HOURS', 6))
+RESTORE_HOURS = float(os.environ.get('WOCKSTAR_RESTORE_HOURS', 6))
 
 
 def restorable(made, snapshot):
@@ -4448,7 +4450,7 @@ def validate_recovery(data, template=None):
 
 def sweep_recoveries(sessions):
     """Take out the working copies (.recovery-*, about 230 MB each) that recoveries cut short left in a console's sessions
-    folder, when Save Garage was closed mid-job. Call it only while no other job runs: one job at a time uses one."""
+    folder, when Wockstar was closed mid-job. Call it only while no other job runs: one job at a time uses one."""
     for leftover in sessions.glob('.recovery-*'):
         if leftover.is_dir() and not leftover.is_symlink():
             try:
@@ -4676,7 +4678,7 @@ def registry_note(line):
 UPLOAD_RECEIPT_WAIT = 120
 # The stall watchdog (GitHub #189, 1.56.0): once the PS5 has started on the data connection (the transfer catalogue, the
 # Echo), the send-back stops with upload_stalled when nothing more comes from it for this long. #189 sat 297 minutes
-# after "echo done": the PS5 never asked for the save, and Save Garage waited. Before the first file it leaves room for a
+# after "echo done": the PS5 never asked for the save, and Wockstar waited. Before the first file it leaves room for a
 # player who reads the PS5's Start Transfer screen (the catalogue and the Echo come before it, the files after); while
 # files stream it allows for 14.40's slowest send-backs (#126: about 10 KB/s, a chunk line every 2 MiB).
 UPLOAD_STALL = 900
@@ -4877,7 +4879,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
         raise Fail('upload_incomplete', 'empty manifest')
     env = {'DT_METADATA': str(up / 'generated-metadata.db'), 'DT_ASSETS': str(lib), 'DT_MANIFEST': str(up / 'generated-upload-manifest.json'),
            'DT_UPLOAD_KIND': 'save', 'DT_LOG': str(up / 'dt-source.log'), 'DT_PAIRING_PREFIX': str(prefix_path()), 'DT_EXPECTED_HOST_ID': c['hostId'],
-           'DT_AUTO_POWER': '1', 'DT_PORT': '1004', 'DT_DATA_PORT': '1005', 'DT_DISCOVERY_PORT': '1006', "DT_HOST_NAME": "Save Garage",
+           'DT_AUTO_POWER': '1', 'DT_PORT': '1004', 'DT_DATA_PORT': '1005', 'DT_DISCOVERY_PORT': '1006', "DT_HOST_NAME": "Wockstar",
            'DT_ORACLE_HOST': '127.0.0.1', 'DT_ORACLE_PORT': str(relay().port), 'DT_SYSTEM_VERSION': c['firmware']}
     if MAC:     # a Mac on Wi-Fi often misses the console's search broadcast, so the source announces itself
         env['DT_CONSOLE_IP'] = c['host']
@@ -4961,7 +4963,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
             continue
         if not searched and SEARCH_LINE.match(low):     # the first search only: the PS5 looks every few seconds
             searched = True
-            log('The PS5 searched for Save Garage.')
+            log('The PS5 searched for Wockstar.')
         if 'srch' in low or not line:
             continue
         note = transfer_path_note(line) or data_address_note(line)
@@ -5075,7 +5077,7 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
                         else:
                             log('Replace without deleting: the PS5 downloaded the catalogue and stopped without requesting save files (0 of %d).' % total)
                     elif not unsupported and (catalogue_sent or stat_seen):
-                        # the PS5 read what Save Garage offers and stopped without asking for a file: the PS5's "no data
+                        # the PS5 read what Wockstar offers and stopped without asking for a file: the PS5's "no data
                         # to transfer" (CE-120064-3, exho.service, 1.50.0), which a GTA VI save still on it causes
                         hint_code = 'upload_save_on_ps5'
                         log('The PS5 read the save list%s and stopped before asking for any file (0 of %d): a GTA VI save '
@@ -5147,7 +5149,7 @@ def xbox_cloud():
 
 def xbox_sync():
     """In the Xbox cloud editor: the edits just saved (or undone) written into the download's editable files at once
-    (Controller.sync), so they survive closing or restarting Save Garage before Send to Xbox. Until 1.53.0 they only got
+    (Controller.sync), so they survive closing or restarting Wockstar before Send to Xbox. Until 1.53.0 they only got
     there on Send, and a restart in between left nothing to send (xbox_no_changes, Discord, 6 Dec 2026). A failure here
     leaves the edits in the editor as before: Send to Xbox writes them again and says what is wrong."""
     if not STATE.get('xboxCloudSession'):
@@ -5230,12 +5232,12 @@ def update_state():
 # ---------------- Xbox-format saves: EXPERIMENTAL, not tested on an Xbox yet (docs/API.md, "Xbox saves") ----------------
 # engine/xboxsave.py reads and writes the game's own save container. The /api/xbox/ endpoints answer this computer only,
 # send nothing anywhere (the one download, the key file, happens only when the user asks for it), and keep their files
-# in the data folder's xbox/ folder. Save Garage has no key values of its own: the user gives them (xbox_install_keys).
+# in the data folder's xbox/ folder. Wockstar has no key values of its own: the user gives them (xbox_install_keys).
 import xboxsave
 
 XBOX_KEEP = 20                                  # imports kept in the data folder; the oldest go first
 XBOX_ID_RE = re.compile(r'[0-9a-f]{24}')
-XBOX_NOTE = '''GTA VI story save in the Xbox Series format, made by Save Garage {version}.
+XBOX_NOTE = '''GTA VI story save in the Xbox Series format, made by Wockstar {version}.
 
 EXPERIMENTAL: NOT TESTED ON AN XBOX. Keep a copy of anything you replace with it.
 
@@ -5302,7 +5304,7 @@ XBOX_KEYS_BACKOFF = 1.5                 # seconds before a retry, times the atte
 
 def xbox_fetch_keys():
     """Only when the user asks on the page: download the published file once (HTTPS, at most 256 KiB, through the proxy
-    Save Garage uses, with Save Garage's own User-Agent so GitHub does not turn curl away, GitHub #190/#209) and keep
+    Wockstar uses, with Wockstar's own User-Agent so GitHub does not turn curl away, GitHub #190/#209) and keep
     its values when it is exactly that file. A transient network failure is retried a couple of times; the exact curl
     error is surfaced in the detail so a real block can be diagnosed (Show details). Nothing about the user or the saves
     goes out, and the manual 'Load the file myself' path stays."""
@@ -5372,7 +5374,7 @@ def xbox_export_import(iid, jsav=None):
 
 def xbox_export_slot(slot_file):
     """A slot of the PS5 download as an Xbox "Save Game Data" blob: as the game wrote it (its container from chives.dat,
-    converted 1 to 1 and checked against the decrypted copy), or, once Save Garage edited it, the edited JSAV packed
+    converted 1 to 1 and checked against the decrypted copy), or, once Wockstar edited it, the edited JSAV packed
     into a new container that keeps the slot's header."""
     slot = slot_by_file(slot_file) if STATE['session'] else None
     if not slot:
@@ -5414,7 +5416,7 @@ PLATFORM_MODES = {'xbox': ('blobs',), 'victory': ('profile', 'alone', 'folder'),
                   'pcport': ('backup', 'folder'), 'ps5-file': ('file',), 'ps5-container': ('container',)}
 PLATFORM_NAMES = {'ps5': 'PS5', 'xbox': 'Xbox Series', 'victory': 'VIctory', 'whiplash': 'Whiplash', 'pcport': 'PC port'}
 PLATFORM_README = {
-    'victory': '''GTA VI story save for VIctory, made by Save Garage {version}: {what}.
+    'victory': '''GTA VI story save for VIctory, made by Wockstar {version}: {what}.
 
 EXPERIMENTAL: NOT TESTED ON VICTORY YET. Keep the zip VIctory makes of your saves before an import.
 
@@ -5426,11 +5428,11 @@ EXPERIMENTAL: NOT TESTED ON VICTORY YET. Keep the zip VIctory makes of your save
 4. Open Load Game and load this save ({what}) before you play. The game rewrites its Autosave as you play, and
    loading another save brings back that save's look. Once it is loaded, save to a manual slot.
 
-Save Garage dates an edited save with the time you made it, so it is the newest save the game lists.
+Wockstar dates an edited save with the time you made it, so it is the newest save the game lists.
 
 {keeps}
 ''',
-    'victory-folder': '''GTA VI story save, made by Save Garage {version}: {what}.
+    'victory-folder': '''GTA VI story save, made by Wockstar {version}: {what}.
 
 EXPERIMENTAL: NOT TESTED ON VICTORY OR WHIPLASH YET. Keep a copy of your saves folder first.
 
@@ -5438,7 +5440,7 @@ The zip holds one slot's folder, {folder}, with a newer version (v{n}) than the
 one you have. With the game closed, copy the 7952987A folder in this zip into the game's data folder (the one that holds
 7952987A), and let it merge with the folders there or replace that slot's folder. The game reads the newest version.
 ''',
-    'whiplash': '''GTA VI story save for Whiplash, made by Save Garage {version}: {what}.
+    'whiplash': '''GTA VI story save for Whiplash, made by Wockstar {version}: {what}.
 
 EXPERIMENTAL: NOT TESTED ON WHIPLASH YET.
 
@@ -5450,7 +5452,7 @@ This is your backup of the game's 7952987A folder with that one save changed: {k
 
 A build with VIctory's F1 > IMPORT SAVE can import this zip instead: put it in the Saves folder beside the game.
 ''',
-    'xbox': '''GTA VI story save in the Xbox Series format, made by Save Garage {version}: {what}.
+    'xbox': '''GTA VI story save in the Xbox Series format, made by Wockstar {version}: {what}.
 
 EXPERIMENTAL: NOT TESTED ON AN XBOX.
 
@@ -5460,7 +5462,7 @@ EXPERIMENTAL: NOT TESTED ON AN XBOX.
 On an Xbox the game keeps these two blobs in a connected-storage container named {slot}. There is no known way yet to
 copy a save to or from a retail Xbox Series console, so this is for tools that can, now or later.
 ''',
-    'pcport': '''GTA VI story save for a PC port of the Xbox build, made by Save Garage {version}: {what}.
+    'pcport': '''GTA VI story save for a PC port of the Xbox build, made by Wockstar {version}: {what}.
 
 EXPERIMENTAL: NOT TESTED ON A REAL PORT YET. Keep a copy of your 7952987A folder before you replace it.
 
@@ -5471,9 +5473,9 @@ This is your 7952987A folder with that one save changed: {keeps}
 3. Put the 7952987A folder from this zip in its place.
 4. Start the game and load the save. To go back, delete the new folder and give the old one its name again.
 
-Save Garage dates an edited save with the time you made it, so it is the newest save the game lists.
+Wockstar dates an edited save with the time you made it, so it is the newest save the game lists.
 ''',
-    'pcport-folder': '''GTA VI story save for a PC port of the Xbox build, made by Save Garage {version}: {what}.
+    'pcport-folder': '''GTA VI story save for a PC port of the Xbox build, made by Wockstar {version}: {what}.
 
 EXPERIMENTAL: NOT TESTED ON A REAL PORT YET. Keep a copy of your saves folder first.
 
@@ -5718,24 +5720,24 @@ def platform_export(body):
             readme = PLATFORM_README['pcport-folder' if target == 'pcport' else 'victory-folder'].format(
                 version=VERSION, what=what, folder=folder, n=platforms.folder_version(profile, dest))
             data, summary = platforms.slot_folder_zip(asav, dest, jsav, keys, profile, readme)
-            name = 'Save Garage - %s folder.zip' % dest
+            name = 'Wockstar - %s folder.zip' % dest
         elif target == 'pcport':
             readme = PLATFORM_README['pcport'].format(version=VERSION, what=what,
                                                       keeps='every other save, your profile and storage stay as they were in it.')
             data, summary = platforms.whiplash_backup(asav, dest, jsav, keys, profile, readme)
-            name = 'Save Garage - %s PC port.zip' % dest
+            name = 'Wockstar - %s PC port.zip' % dest
         elif target == 'victory':
-            keeps = ('It keeps your other saves and your VIctory profile as they were in the zip you gave Save Garage.'
+            keeps = ('It keeps your other saves and your VIctory profile as they were in the zip you gave Wockstar.'
                      if mode == 'profile' else
                      'It holds only this save: VIctory replaces all your saves with it, and makes a new profile.')
             readme = PLATFORM_README['victory'].format(version=VERSION, what=what, keeps=keeps)
             data, summary = platforms.victory_import(asav, dest, jsav, keys, profile if mode == 'profile' else None, readme)
-            name = 'Save Garage - %s for VIctory.zip' % dest
+            name = 'Wockstar - %s for VIctory.zip' % dest
         else:
             readme = PLATFORM_README['whiplash'].format(version=VERSION, what=what,
                                                          keeps='every other save, your profile and storage stay as they were in it.')
             data, summary = platforms.whiplash_backup(asav, dest, jsav, keys, profile, readme)
-            name = 'Save Garage - %s for Whiplash.zip' % dest
+            name = 'Wockstar - %s for Whiplash.zip' % dest
         summary.update(title=h.title, header='container' if container is not None else 'template' if template is not None else 'made',
                        unchanged=unchanged and dest == src['slot'], time=h.time, dated=fresh)
     root = platform_dir() / 'exports'
@@ -6051,7 +6053,7 @@ def content_disposition(name):
 
 
 class H(BaseHTTPRequestHandler):
-    server_version = "SaveGarage"
+    server_version = "Wockstar"
 
     def log_message(self, *a):
         pass
@@ -6083,7 +6085,7 @@ class H(BaseHTTPRequestHandler):
         return body
 
     def _xbox(self, method, url, n=0):
-        """The /api/xbox/ endpoints (docs/API.md, "Xbox saves"). This computer only, whatever SAVEGARAGE_ALLOW says."""
+        """The /api/xbox/ endpoints (docs/API.md, "Xbox saves"). This computer only, whatever WOCKSTAR_ALLOW says."""
         path, q = url.path, parse_qs(url.query)
         try:
             try:
@@ -6183,7 +6185,7 @@ class H(BaseHTTPRequestHandler):
 
     def _local_only(self, token=True):
         REQUEST.loopback = False
-        try:                                    # only clients from SAVEGARAGE_ALLOW networks
+        try:                                    # only clients from WOCKSTAR_ALLOW networks
             client = ipaddress.ip_address(self.client_address[0])
         except ValueError:
             return False
@@ -6205,10 +6207,10 @@ class H(BaseHTTPRequestHandler):
         return not (token and TOKEN) or self._has_token()      # no desktop token set: nothing more to check
 
     def _has_token(self):
-        """With SAVEGARAGE_TOKEN set: whether the request carries it, as the X-SaveGarage-Token header or the cookie."""
+        """With WOCKSTAR_TOKEN set: whether the request carries it, as the X-Wockstar-Token header or the cookie."""
         if not TOKEN:
             return True
-        got = self.headers.get('X-SaveGarage-Token')
+        got = self.headers.get('X-Wockstar-Token')
         if got is None:
             for part in (self.headers.get('Cookie') or '').split(';'):
                 name, _, value = part.strip().partition('=')
@@ -6393,7 +6395,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, raw=garment_names(lang if re.fullmatch(r'[a-zA-Z]{2}(?:-[A-Za-z]{2})?', lang) else 'en'))
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
-        if path == '/api/models3d':                    # 3D: where the Save Garage 3D models are (static)
+        if path == '/api/models3d':                    # 3D: where the Wockstar 3D models are (static)
             return self._send(200, models3d.index(CFG))
         if path == '/api/outfit-art':                  # local user-supplied outfit screenshots (read only, never cached)
             try:
@@ -6698,7 +6700,7 @@ class H(BaseHTTPRequestHandler):
             if STATE.get('localEdit'):
                 xbox_multi = STATE.get('xboxCloudSession') and path in ('/api/patch-many', '/api/copy-edits')
                 if path not in ('/api/patch', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
-                                '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install',
+                                '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install', '/api/update/rollback',
                                 '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/garage/share',
                                 '/api/garage/import') and not xbox_multi:
                     raise Fail('selection_changed')
@@ -6815,8 +6817,22 @@ class H(BaseHTTPRequestHandler):
                         raise Fail('busy')
                     if not UPDATER.ready() or not SRV['s']:
                         raise Fail('no_update')
+                    if UPDATER.layout.flavour == 'windows-app':
+                        updater.request_apply(UPDATER.dir, UPDATER.public().get('latest'))
                     RESTART.set()
                 self._send(200, {'ok': True})
+                threading.Thread(target=lambda: (time.sleep(0.3), SRV['s'].shutdown()), daemon=True).start()
+                return
+            if path == '/api/update/rollback':         # go back to the previous version kept on this computer (offline)
+                with LOCK:
+                    if JOB['status'] == 'running' or RESTART.is_set():
+                        raise Fail('busy')
+                    try:
+                        to = updater.request_rollback(UPDATER.dir)
+                    except updater.UpdateError as e:
+                        raise Fail(e.code)
+                    RESTART.set()
+                self._send(200, {'ok': True, 'to': to})
                 threading.Thread(target=lambda: (time.sleep(0.3), SRV['s'].shutdown()), daemon=True).start()
                 return
             if path == '/api/signin':                  # sign in to GarlicSaves (or go on with the sign-in under way)
@@ -7006,7 +7022,7 @@ def already_running():
     import urllib.request
     try:
         op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        req = urllib.request.Request('http://127.0.0.1:%d/api/state' % PORT, headers={'X-SaveGarage-Token': TOKEN} if TOKEN else {})
+        req = urllib.request.Request('http://127.0.0.1:%d/api/state' % PORT, headers={'X-Wockstar-Token': TOKEN} if TOKEN else {})
         with op.open(req, timeout=2) as r:
             return 'titles' in json.loads(r.read().decode('utf-8'))
     except Exception:
@@ -7014,7 +7030,7 @@ def already_running():
 
 
 def lifeline_watch():
-    """Exit when the desktop app that started this service has gone. With SAVEGARAGE_LIFELINE=stdin the app gives the
+    """Exit when the desktop app that started this service has gone. With WOCKSTAR_LIFELINE=stdin the app gives the
     service the read end of a pipe as its standard input and keeps the other end, which closes however the app ends, a
     crash or a force-quit included (the macOS app; the Windows app puts the service in a job object instead). The app
     never writes to it. An update's first start inherits the same standard input, so it ends with the app too."""
@@ -7040,7 +7056,7 @@ def open_browser(url):
     """Open the page in the default browser. On Linux the packaged app (PyInstaller) runs with LD_LIBRARY_PATH pointing
     at its own bundled libraries, and the desktop's opener (xdg-open, kde-open) inherited it and loaded the bundled
     libssl instead of the system's, so the browser never opened (Discord, gumpton, Steam Deck, 1.51.0: "kde-open:
-    .../SaveGarage/_internal/libssl.so.3: version `OPENSSL_3.2.0' not found"). The opener gets the library path the
+    .../Wockstar/_internal/libssl.so.3: version `OPENSSL_3.2.0' not found"). The opener gets the library path the
     app was started with (PyInstaller keeps it in LD_LIBRARY_PATH_ORIG), or none."""
     import webbrowser
     if not (sys.platform.startswith('linux') and getattr(sys, 'frozen', False)):
@@ -7066,7 +7082,7 @@ BROWSER_ENV = threading.Lock()
 
 def main():
     url = 'http://%s:%d' % (BIND if BIND not in ('', '0.0.0.0') else '127.0.0.1', PORT)
-    open_ui = (DESKTOP or '--open' in sys.argv) and not os.environ.get('SAVEGARAGE_NO_BROWSER')
+    open_ui = (DESKTOP or '--open' in sys.argv) and not os.environ.get('WOCKSTAR_NO_BROWSER')
     if already_running():                       # already running: just open the page again
         if open_ui:
             open_browser(url)
@@ -7076,10 +7092,10 @@ def main():
     keep_limits()                               # GarlicSaves' rate limit and pauses from before a restart (1.56.0)
     srv = ThreadingHTTPServer((BIND, PORT), H)
     SRV['s'] = srv
-    print('Save Garage running: ' + url, flush=True)
+    print('Wockstar running: ' + url, flush=True)
     if DEV_KEY:
         print('Using the worker key in %s (development and tests only).' % garlic.DEV_KEY_ENV, flush=True)
-    if os.environ.get('SAVEGARAGE_LIFELINE') == 'stdin':   # a desktop app owns this service: it ends with the app
+    if os.environ.get('WOCKSTAR_LIFELINE') == 'stdin':   # a desktop app owns this service: it ends with the app
         threading.Thread(target=lifeline_watch, daemon=True).start()
     elif DESKTOP and (MAC or os.name == 'nt'):     # desktop builds: quit when the page has been gone a while
         threading.Thread(target=idle_watch, daemon=True).start()
@@ -7091,7 +7107,9 @@ def main():
         srv.server_close()
         kill_proc()
         cleanup_session_pairings()
-        print('Save Garage is restarting to install %s' % (UPDATER.public().get('latest') or 'the update'), flush=True)
+        print('Wockstar is restarting to install %s' % (UPDATER.public().get('latest') or 'the update'), flush=True)
+        if UPDATER.layout.flavour == 'windows-app':
+            os._exit(42)        # the shell relaunches itself, swaps the staged/previous build in, starts the engine
         updater.restart_process(chosen=UPDATER.chosen)
 
 

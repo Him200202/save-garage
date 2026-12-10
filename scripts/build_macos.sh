@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build_out/dist/SaveGarage.app and build_out/dist/SaveGarage-macos.zip for the CPU of the Mac that runs it.
+# Builds build_out/dist/Wockstar.app and build_out/dist/Wockstar-macos.zip for the CPU of the Mac that runs it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -7,8 +7,8 @@ PY="${PYTHON:-python3}"
 [ -x .venv/bin/python ] || "$PY" -m venv .venv
 .venv/bin/pip install -q -r requirements.txt pyinstaller
 
-.venv/bin/python -m PyInstaller "$ROOT/engine/main.py" --name SaveGarage --windowed --onedir --noconfirm --clean \
-  --icon "$ROOT/assets/icon.icns" --osx-bundle-identifier io.github.nothgm.savegarage \
+.venv/bin/python -m PyInstaller "$ROOT/engine/main.py" --name Wockstar --windowed --onedir --noconfirm --clean \
+  --icon "$ROOT/assets/icon.icns" --osx-bundle-identifier dev.wockstar.app \
   --distpath build_out/dist --workpath build_out/work --specpath build_out \
   --paths "$ROOT/engine" \
   --add-data "$ROOT/vendor:vendor" --add-data "$ROOT/ui:ui" --add-data "$ROOT/engine/workers:engine/workers" \
@@ -19,12 +19,12 @@ PY="${PYTHON:-python3}"
   --hidden-import runpy --hidden-import urllib.parse \
   --collect-all cryptography --collect-all psutil
 
-APP=build_out/dist/SaveGarage.app
+APP=build_out/dist/Wockstar.app
 PLIST="$APP/Contents/Info.plist"
 # The UI lives in the browser, so no Dock icon; macOS asks before the app reaches the PS5 on the local network.
 plutil -replace LSUIElement -bool true "$PLIST"
 plutil -replace NSLocalNetworkUsageDescription -string "Finds your PS5 and moves your save over your home network." "$PLIST"
 codesign --force --deep --sign - "$APP"
-rm -f build_out/dist/SaveGarage-macos.zip
-ditto -c -k --keepParent "$APP" build_out/dist/SaveGarage-macos.zip
+rm -f build_out/dist/Wockstar-macos.zip
+ditto -c -k --keepParent "$APP" build_out/dist/Wockstar-macos.zip
 echo "Built $APP"

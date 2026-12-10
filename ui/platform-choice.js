@@ -1,4 +1,4 @@
-// Save Garage - platform choice for the experimental Xbox cloud transfer (pull request #120 by LotteWS). GNU GPL v3; see LICENSE.
+// Wockstar - platform choice for the experimental Xbox cloud transfer (pull request #120 by LotteWS). GNU GPL v3; see LICENSE.
 // Shown only where the Xbox transfer can work (Windows: state.xboxCloud.supported), only on the Connect step, and only
 // until a platform is chosen (kept in this browser). Everywhere else getPlatform() is 'playstation' and the PS5 flow
 // is exactly as before.
@@ -13,7 +13,7 @@
   function platformChoiceHTML() {
     return `<div class="sgpm" data-sgpm-screen="platform">
       <section class="title-card st3-head"><span class="step-chips"><span class="chip"><span class="st3-here">You are here:</span> <span>Step 1</span></span></span><h1>Choose your console</h1>
-        <p>Save Garage edits GTA VI story saves from a PS5. On Windows it can also try an Xbox Series console, through your Xbox cloud saves.</p></section>
+        <p>Wockstar edits GTA VI story saves from a PS5. On Windows it can also try an Xbox Series console, through your Xbox cloud saves.</p></section>
       <div class="sgpm-platforms" role="group" aria-label="Choose your console">
         <button class="sgpm-choice" type="button" data-sgpm-choice="playstation">
           <svg class="icon" aria-hidden="true"><use href="#i-console"/></svg>

@@ -2,11 +2,11 @@
 // The 3D viewer behind View in 3D, the Wardrobe's 3D outfit editor and the garage. app.js imports it only when a 3D
 // view first opens. It uses three.js 0.170.0 (ui/vendor/three, MIT, unmodified) through the page's import map, and
 // meshoptimizer's reference decoder (ui/vendor/meshoptimizer, MIT, unmodified: plain JavaScript, no WASM and no worker,
-// so the page's Content-Security-Policy stays as it is) for the Save Garage assets' EXT_meshopt_compression.
+// so the page's Content-Security-Policy stays as it is) for the Wockstar assets' EXT_meshopt_compression.
 //
 // SOURCES. A model is {url, size} (or an ArrayBuffer). Only two kinds of address are ever fetched: this server's
 // /api/models3d/file (GTA VI Explorer's files, which the engine fetches and checks, engine/models3d.py) and files of
-// the Save Garage assets base the player set (the page's Content-Security-Policy allows that one origin and no other).
+// the Wockstar assets base the player set (the page's Content-Security-Policy allows that one origin and no other).
 // Every file is checked before it is parsed (checkGlb, the same check as models3d.check_glb, plus meshopt, which this
 // viewer decodes itself): a glTF 2.0 binary with all its buffers and images inside it. The loader's URL modifier
 // refuses any other address on top, so a model can't make the page load anything from anywhere else. Pictures inside a
@@ -61,15 +61,15 @@ const OK_REQUIRED = new Set(['EXT_texture_webp', 'KHR_mesh_quantization', 'KHR_t
 const NEEDS_DECODER = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_meshopt_compression',
   'KHR_texture_basisu', 'EXT_texture_avif'];
 // the bundled meshopt decoder (meshoptimizer's plain-JavaScript reference decoder, npm meshoptimizer 1.3.0, unmodified:
-// no WASM, so the page's CSP needs no 'wasm-unsafe-eval', and no worker) reads these, for the Save Garage assets only
+// no WASM, so the page's CSP needs no 'wasm-unsafe-eval', and no worker) reads these, for the Wockstar assets only
 const DECODED = new Set(['EXT_meshopt_compression']);
 
 export class ModelError extends Error {
   constructor(code, detail) { super(detail || code); this.code = code; }
 }
 
-// a glTF binary Save Garage may show: throws ModelError('bad') if not. meshopt: true lets EXT_meshopt_compression
-// through, for the Save Garage assets only (the web3d export is meshopt-compressed; the decoder is bundled, above)
+// a glTF binary Wockstar may show: throws ModelError('bad') if not. meshopt: true lets EXT_meshopt_compression
+// through, for the Wockstar assets only (the web3d export is meshopt-compressed; the decoder is bundled, above)
 export function checkGlb(buf, {meshopt = false} = {}) {
   const bad = why => { throw new ModelError('bad', why); };
   if (!(buf instanceof ArrayBuffer) || buf.byteLength < 28) bad('too short');
@@ -228,7 +228,7 @@ export function shrinkTexture(tex, max) {
   return true;
 }
 
-// ---- BACKDROPS (1.53.0): the game's own rooms around the subject, from the Save Garage assets (manifest.json
+// ---- BACKDROPS (1.53.0): the game's own rooms around the subject, from the Wockstar assets (manifest.json
 // "backdrops", tools' web3d export of two interiors, meshopt-compressed like the other files): the Y hotel safehouse's
 // walk-in wardrobe, where the game's outfit menu stands the player, behind a character or a garment, and a mod shop's
 // workshop around a car. Each file is cut into chunks (floor, ceiling, twelve slices around the spot in two rings), and
@@ -377,7 +377,7 @@ export class Viewer {
     this.bdInit(backdrop === undefined ? (floor ? 'wardrobe' : null) : backdrop);
   }
 
-  // ---- loading. meshopt: the file is one of the Save Garage assets (fetched from the assets address, never from GTA VI
+  // ---- loading. meshopt: the file is one of the Wockstar assets (fetched from the assets address, never from GTA VI
   // Explorer), so a meshopt-compressed one is decoded
   async parse(buf, {meshopt = false} = {}) {
     checkGlb(buf, {meshopt});

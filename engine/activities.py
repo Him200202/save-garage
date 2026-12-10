@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Meditation spots: the 100% checklist line 'MEDITATION SPOTS COMPLETED x / 15' (Save Garage feature module).
+"""Meditation spots: the 100% checklist line 'MEDITATION SPOTS COMPLETED x / 15' (Wockstar feature module).
 
 WHAT IT CHANGES
   Stats section 0635cbd9:

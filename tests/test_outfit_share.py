@@ -319,7 +319,7 @@ class Page_(unittest.TestCase):
            'Put it in', 'Put it in this outfit', 'Outfits in this file', 'Name in the game:', 'replaced', 'Outfit {0} (empty)',
            'Paste a code first, or open an outfit file.',
            'This code doesn’t add up: a character is wrong or missing. Copy the whole code again and paste it.',
-           'This code or file was made by a newer version of Save Garage. Update Save Garage, then try again.',
+           'This code or file was made by a newer version of Wockstar. Update Wockstar, then try again.',
            'This outfit is Jason’s, so it can’t go on Lucia: their clothes don’t fit each other. Switch to Jason to import it.',
            'This outfit is Lucia’s, so it can’t go on Jason: their clothes don’t fit each other. Switch to Lucia to import it.',
            'Switch to Jason', 'Switch to Lucia', 'This outfit passes the Outfit editor’s check.',

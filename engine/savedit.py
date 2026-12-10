@@ -287,7 +287,7 @@ SLOT_AMMO = joaat('slotid_ammo')
 # standard type leaves in a real save. The full amount of grenades, sticky bombs, RPG and speargun ammo isn't known.
 AMMO_FULL = {'pistol': 100, 'shotgun': 100, 'marksman': 120, 'rifle': 300, 'sniper': 80,
              'revolver': 100, 'smg': 300, 'mg': 200, 'minigun': 300, 'sporting': 200}
-# The most Save Garage writes where the full load isn't known. Where it is, the full load is the limit: tested on a PS5,
+# The most Wockstar writes where the full load isn't known. Where it is, the full load is the limit: tested on a PS5,
 # the game cut 9,999 rounds back to a full load when it loaded the save.
 AMMO_MAX = 9999
 
@@ -900,7 +900,7 @@ STUNT_DISCOVERY_IDS = {'jumps': ('jumps',), 'base': ('base',), 'bridges': ('brid
 # Evidence, checked on merge against the owner's saves:
 #   * every game-written save has the county rows, and they add up to the per-type counter: 7 unique jumps =
 #     2+2+0+0+3, 6 challenges = 1+2+0+0+3, 3 under-the-bridge = 0+1+0+1+1 (A1..A6as);
-#   * a save an earlier Save Garage marked (129 jumps, 202 bridges) kept its county rows at those game-written values, so the
+#   * a save an earlier Wockstar marked (129 jumps, 202 bridges) kept its county rows at those game-written values, so the
 #     menu's counties didn't add up to the totals: this is what the rows below put right;
 #   * the third-party 100% save (VIC, weak evidence: its counters were set without the stunts behind them) has
 #     exactly these totals in both kinds.
@@ -922,7 +922,7 @@ STUNT_COUNTIES = {
 #                  4 played base jumps (3, true, counter 4; partimescompleted.totalstunts stayed 0). None of the owner's
 #                  saves has a base jump played, so this is experimental. No time is written.
 # Left out on merge: derivedValues (pull request #101), best-run rows (distance, speed, airtime, height) made up from the
-# save's measured jumps for stunts never played. The game never writes a best run that wasn't played, so Save Garage
+# save's measured jumps for stunts never played. The game never writes a best run that wasn't played, so Wockstar
 # doesn't either.
 # Bridge and knife flights never have a 3 in any save seen, so they stay at 1.
 STUNT_OPTIONS = ('challenges', 'basePar')

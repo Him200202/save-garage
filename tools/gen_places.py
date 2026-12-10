@@ -10,7 +10,7 @@ the game's owners. Reusing or redistributing the site's original source code req
 the data is used here (positions, categories, names, descriptions and hints); none of its code, styling, icons, map
 pictures or screenshots. Wherever the places are shown: "Map data: GTAVIMap by jeanropke", linked.
 
-Save Garage's own grouping, category ids, icons and colours are made here (GROUPS, RULES); the vehicle spawn lists go
+Wockstar's own grouping, category ids, icons and colours are made here (GROUPS, RULES); the vehicle spawn lists go
 to their own file (places-vehicles.json), loaded only when one of them is shown. Markers GTAVIMap hides are left out.
 
 THE FORMAT ('sg-places/1', JSON):

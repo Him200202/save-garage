@@ -26,7 +26,7 @@ CREATE_NO_WINDOW = 0x08000000
 
 
 # The broker loads the Xbox app's own sign-in library (Microsoft.GamePlatform.Services) into Windows PowerShell, so the
-# PowerShell has to be the machine's own: on 64-bit Windows a 32-bit Save Garage would get the 32-bit one from System32
+# PowerShell has to be the machine's own: on 64-bit Windows a 32-bit Wockstar would get the 32-bit one from System32
 # (redirected to SysWOW64), so it asks for Sysnative. On Windows on ARM (an ARM laptop, Discord 1.51.0: "Powershell pops
 # up for a second") System32 holds ARM64 PowerShell, which can load the library only from an ARM64 Xbox app; nobody has
 # tested Xbox cloud saves there, so a broker that doesn't start on ARM gets its own message (xbox_windows_arm).
@@ -73,7 +73,7 @@ def native_machine():
     return native_machine_info()[0]
 
 def powershell():
-    """Windows PowerShell by its full path, so a powershell.exe next to Save Garage or in the current folder is never run.
+    """Windows PowerShell by its full path, so a powershell.exe next to Wockstar or in the current folder is never run.
     The machine's own one: Sysnative from a 32-bit process on 64-bit Windows, where System32 would give the 32-bit one."""
     root = Path(os.environ.get('SystemRoot') or r'C:\Windows')
     tail = Path('WindowsPowerShell') / 'v1.0' / 'powershell.exe'
@@ -100,9 +100,9 @@ def broker_command(script, metadata, ready, pipe_name):
 # How long a starting broker may take to say ready or failed. The broker's own waits: the Xbox app's silent sign-in
 # (up to 30 s) and the profile check, which asks again for up to ~25 s when Xbox Live refuses or is busy (1.53.0, #160).
 STARTUP_SECONDS = 90
-# A session folder (broker/<32 hex>) left by a Save Garage that closed without cleaning up: it holds the account's XUID
+# A session folder (broker/<32 hex>) left by a Wockstar that closed without cleaning up: it holds the account's XUID
 # and gamertag and is never used again. Nothing else is touched: the Xbox app's own sign-in and its tokens are the Xbox
-# app's, and Save Garage keeps no sign-in of its own that could go stale.
+# app's, and Wockstar keeps no sign-in of its own that could go stale.
 STALE_SESSION_SECONDS = 3600
 SESSION_RE = re.compile(r'[0-9a-f]{32}')
 # Start failures worth one more go with a new broker (a new PowerShell and a new Xbox app sign-in object): an unexplained
@@ -150,7 +150,7 @@ def start(target=None, *, data_dir, scripts_dir, log=None):
 
 # On Windows on ARM64 the Xbox app's sign-in library is pure ARM64 code, which only an ARM64 process can load. Windows
 # PowerShell is an ARM64X program: the system may run it as ARM64 or as x64-compatible (ARM64EC), and started from
-# Save Garage's emulated x64 process it comes up x64-compatible, which makes Activator.CreateInstance fail with
+# Wockstar's emulated x64 process it comes up x64-compatible, which makes Activator.CreateInstance fail with
 # BadImageFormatException 0x800700C1 (1.54.0; the broker reported "process X64" with an ARM64 powershell.exe). The
 # package-context PowerShell takes after the launcher that starts it, so the launcher is started as ARM64, by asking
 # CreateProcess for it with PROC_THREAD_ATTRIBUTE_MACHINE_TYPE (Windows 11 24H2 and newer). Anything that goes wrong

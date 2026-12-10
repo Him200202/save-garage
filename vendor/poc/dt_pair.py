@@ -23,7 +23,7 @@ from poc.dt_psk_client import recv_exact, recv_record
 
 
 HOST_ID = b"020000000001"
-HOST_NAME = b"Save Garage Pairing"
+HOST_NAME = b"Wockstar Pairing"
 PREFIX_SIZE = 32
 POWER_BODY_SIZE = 88
 
@@ -191,7 +191,7 @@ def pair(options, discovery_port=1006, command_port=1004, bind_ip=None):
         command.bind(("0.0.0.0" if sys.platform == "darwin" else bind_ip, command_port))
         command.listen(1)
         drop_privileges_from_environment()
-        emit("status", message="Pairing listener ready. Select Save Garage Pairing on the PS5.")
+        emit("status", message="Pairing listener ready. Select Wockstar Pairing on the PS5.")
         searched = False
         while True:
             remaining = deadline - time.monotonic()
@@ -212,7 +212,7 @@ def pair(options, discovery_port=1006, command_port=1004, bind_ip=None):
                             # the PS5's search got here and was answered: a pairing that still times out was
                             # stopped on the way back or on TCP 1004, not by a network that keeps devices apart
                             searched = True
-                            emit("status", message="PS5 search received; Save Garage Pairing answered.")
+                            emit("status", message="PS5 search received; Wockstar Pairing answered.")
                 else:
                     client, address = command.accept()
                     with client:

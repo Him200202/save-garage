@@ -50,7 +50,7 @@
     put(store, KEY, q); drop(store, WHY);
     return q;
   }
-  // why Simple was set by Save Garage ('crash' or 'lost'), for the note under the views; null when the player picked
+  // why Simple was set by Wockstar ('crash' or 'lost'), for the note under the views; null when the player picked
   function why(store = storeOf()) { const w = get(store, WHY); return w === 'crash' || w === 'lost' ? w : null; }
 
   // a Normal or High view starts loading: the mark goes into localStorage (synchronously, before the heavy work starts),

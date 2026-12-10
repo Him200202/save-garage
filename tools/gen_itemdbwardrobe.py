@@ -1,7 +1,7 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Checks the wardrobe catalogue against the game's own item database and fills the gaps (1.52.0): every garment and
 cosmetic the game defines for Lucia or Jason is either in engine/itemcatalog.py, or listed in
-engine/gamewardrobeitems.py with its game name and the reason Save Garage doesn't offer it.
+engine/gamewardrobeitems.py with its game name and the reason Wockstar doesn't offer it.
 
     python3 -I tools/gen_itemdbwardrobe.py --catalog <catalog_sp.zmt> --text <text dir> [--check]
 
@@ -21,7 +21,7 @@ WHAT IS ADDED (tag 'itemdb')
   1b69504d, a name in the game's text, and the catalogue already has that character's items at that slot, nearly all
   of one kind and page category (OFFER_SHARE): the new row takes that kind and category, and list 4 (wardrobe)
   for a garment, else the list those items have. These are shop items the
-  game defines but no save Save Garage has seen holds, so the game may still drop one; the page tags them, and the bulk
+  game defines but no save Wockstar has seen holds, so the game may still drop one; the page tags them, and the bulk
   unlocks (items.clothing_ids) leave them out until a PS5 test.
 WHAT IS NOT OFFERED (gamewardrobeitems.NOT_OFFERED, with the reason)
   a piece a PS5 showed hiding a saved outfit (equip.HIDES) or dropping after a load (garmentdrops.DROPPED),
@@ -176,7 +176,7 @@ game's item database and English text (the owner's game files, read at run time)
 
 GAME_ITEMS: every garment and cosmetic id in the game's item database (%d): each is in itemcatalog.ITEMS (some of them
   added from the item database, tag itemdb) or in NOT_OFFERED (tests/test_wardrobe_names.py checks it).
-NOT_OFFERED: id -> [the game's name or None, 'garment' or 'cosmetic', who ('L', 'J', 'LJ' or ''), why Save Garage
+NOT_OFFERED: id -> [the game's name or None, 'garment' or 'cosmetic', who ('L', 'J', 'LJ' or ''), why Wockstar
   doesn't offer it]. Display only. Reasons: %s.
 """
 ''' % (len(db), '; '.join('%s %d' % (k, v) for k, v in reasons.most_common()))

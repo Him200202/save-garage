@@ -6,7 +6,7 @@ model is known to have, so the page can say plainly whether a part fits, may not
     python3 -I tools/gen_garagepartswap.py <vehicles.json> <web3d manifest.json> [--check]
 
 vehicles.json is what SixNG (GPL-3.0) reads from the owner's copy of the game (the `vehicles` command, as for
-tools/gen_garagemods.py); manifest.json is the Save Garage 3D assets' manifest (the web3d export), whose body files
+tools/gen_garagemods.py); manifest.json is the Wockstar 3D assets' manifest (the web3d export), whose body files
 (garage/<model>/body.glb) carry each model's skeleton. Both stay on the development machine; only bone name hashes and
 part words come out of them. Nothing in them is run: the GLB files are read as their JSON chunk only.
 --check  build and compare with engine/garagepartswap.py; exit 1 when they differ (nothing written)

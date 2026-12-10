@@ -36,7 +36,7 @@ import garage
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TEMPESTA = '1044926f'
-# the owner's 1 Dec 2026 download: cars Save Garage added that the game then saved, four of them in a safehouse's
+# the owner's 1 Dec 2026 download: cars Wockstar added that the game then saved, four of them in a safehouse's
 # parking with the game's tracker words
 DELIVERED = ('/home/helm/projects/gta-6-save/save-garage/data/consoles/C0151B94DE35/sessions/20261201-234123/dec/'
              'sdimg_SAVEDATASARC0006/SARC0006')
@@ -228,12 +228,12 @@ class ThePage(unittest.TestCase):
 
 # the page's new English strings (dev_scratch/i18n/delta_156_garage.py writes their 12 translations)
 EN = [
-    'This car is in an impound lot, and Save Garage takes a tracker out only of a car parked in one of your garages.',
-    'This car is in a safehouse’s parking. Save Garage takes its tracker out there only with Experimental on.',
+    'This car is in an impound lot, and Wockstar takes a tracker out only of a car parked in one of your garages.',
+    'This car is in a safehouse’s parking. Wockstar takes its tracker out there only with Experimental on.',
     'This car is in a safehouse’s parking.',
-    'Save Garage takes its tracker out there only with Experimental on.',
-    'Save Garage can’t take this tracker out: the car has no parts record of its own.',
-    'Save Garage can’t take this tracker out: the car shares its parts record with another vehicle.',
+    'Wockstar takes its tracker out there only with Experimental on.',
+    'Wockstar can’t take this tracker out: the car has no parts record of its own.',
+    'Wockstar can’t take this tracker out: the car shares its parts record with another vehicle.',
     'This car is in a safehouse’s parking. Experimental: taking a tracker out there isn’t tested on a PS5 yet.',
     'Experimental: taking a tracker out there isn’t tested on a PS5 yet.',
     'Turn on Experimental at the top of this tab, then select Change this car and Remove tracker.',
@@ -242,7 +242,7 @@ EN = [
     'Turn this on to take it out in the same save, as Remove tracker does.',
     'Also remove its tracker',
     'This switch only unlocks tracker removal in the story. It doesn’t take trackers out of cars: for that, use Remove every tracker below, or Remove tracker on one car.',
-    'Remove every tracker takes the tracker out of each car here that Save Garage can, when you save. Tested on a PS5 on cars in a garage, not yet on aircraft, military vehicles or cars in a safehouse’s parking.',
+    'Remove every tracker takes the tracker out of each car here that Wockstar can, when you save. Tested on a PS5 on cars in a garage, not yet on aircraft, military vehicles or cars in a safehouse’s parking.',
     'Some trackers can’t be taken out here. Each of those cars says why on its card.',
     'Remove every tracker',
     'Keep the trackers',

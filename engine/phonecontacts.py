@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Phone contacts (Save Garage feature module, the World tab): put a contact the story took off the phones back on
+"""Phone contacts (Wockstar feature module, the World tab): put a contact the story took off the phones back on
 them, or add a contact this save doesn't have yet. Experimental, not tested on a PS5.
 
 WHERE IT LIVES

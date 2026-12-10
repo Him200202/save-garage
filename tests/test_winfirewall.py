@@ -1,5 +1,5 @@
 """Windows Firewall and pairing (1.52.0, winfirewall.py), with Windows mocked: which inbound rules cover TCP 1004-1005 and
-UDP 1006 for Save Garage on the Private profile, a Public network, third-party firewalls, and the elevated add that runs
+UDP 1006 for Wockstar on the Private profile, a Public network, third-party firewalls, and the elevated add that runs
 only on request (cancelled, added, failed). 1.53.0: the block rules by name (a Python rule, a broad any-program rule, a
 group-policy rule, a Public profile), turning them off elevated on request, the rules for Public networks when chosen, and
 third-party firewall vendors. No PowerShell or netsh runs here."""
@@ -18,7 +18,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engine'))
 import winfirewall as W
 
-PROG = r'C:\Save Garage\app\python\python.exe'
+PROG = r'C:\Wockstar\app\python\python.exe'
 
 
 def rule(name, protocol='TCP', port='Any', profile='Private', program='Any', action='Allow', **kw):
@@ -148,7 +148,7 @@ class StatusAndAllow(unittest.TestCase):
         lines = [x for x in s.split('\r\n') if x]
         self.assertEqual(len(lines), 2)
         for line, proto, port in zip(lines, ('TCP', 'UDP'), ('1004-1005', '1006')):
-            self.assertTrue(line.startswith('advfirewall firewall add rule name="Save Garage PS5 '))
+            self.assertTrue(line.startswith('advfirewall firewall add rule name="Wockstar PS5 '))
             for part in ('dir=in', 'action=allow', 'program="%s"' % PROG, 'profile=private', 'remoteip=localsubnet',
                          'protocol=' + proto, 'localport=' + port):
                 self.assertIn(part, line)
@@ -168,7 +168,7 @@ class StatusAndAllow(unittest.TestCase):
         self.assertFalse(any('Start-Process' in c[-1] for c in win.calls))
 
     def test_single_quote_in_the_data_folder_is_escaped(self):
-        cmd = W.elevate_command(Path("C:/Users/O'Neil/SaveGarage/firewall_rules.txt"))
+        cmd = W.elevate_command(Path("C:/Users/O'Neil/Wockstar/firewall_rules.txt"))
         self.assertIn("O''Neil", cmd)
 
     def test_allow_writes_single_crlf_without_double_cr(self):
@@ -399,22 +399,22 @@ class DisableBlocks(unittest.TestCase):
 class PageText(unittest.TestCase):
     """The new firewall card text (1.53.0) is on the page and in all 12 languages, with no em dash."""
     ROOT = Path(__file__).resolve().parents[1]
-    NEW = ['A rule in Windows Firewall blocks the PS5’s connections to Save Garage, so pairing and sending back can fail with CE-{0}-{1}.',
-           'Open Windows Security, then Firewall & network protection, then Allow an app through firewall, and allow Python or Save Garage on private networks. Then check again.',
+    NEW = ['A rule in Windows Firewall blocks the PS5’s connections to Wockstar, so pairing and sending back can fail with CE-{0}-{1}.',
+           'Open Windows Security, then Firewall & network protection, then Allow an app through firewall, and allow Python or Wockstar on private networks. Then check again.',
            'This rule blocks it, by the name Windows Firewall shows:', 'These rules block it, by the names Windows Firewall shows:',
            'Program:', 'Ports:', 'Profile:', 'Group:',
-           'This rule covers every program, so wf.msc doesn’t list it under Python or Save Garage.',
-           'Set by group policy: an administrator or your IT department controls this rule, so Save Garage can’t turn it off. Ask them to allow TCP ports {0} and {1} and UDP port {2} from the PS5.',
-           'Windows or another program manages this rule, so Save Garage can’t turn it off.',
+           'This rule covers every program, so wf.msc doesn’t list it under Python or Wockstar.',
+           'Set by group policy: an administrator or your IT department controls this rule, so Wockstar can’t turn it off. Ask them to allow TCP ports {0} and {1} and UDP port {2} from the PS5.',
+           'Windows or another program manages this rule, so Wockstar can’t turn it off.',
            'To turn a rule off by hand: press Windows+R, type wf.msc and press Enter. In wf.msc, click Inbound Rules, find the rule by its name above, right-click it and pick Disable Rule. Then check again.',
            'Turn off this block rule', 'Turn off these block rules',
-           'Windows asks for your permission first. Save Garage then turns off only the rules listed here that this computer controls. It doesn’t delete them, so you can turn them back on in wf.msc. Nothing changes if you say no.',
-           'Also allow Save Garage on Public networks',
+           'Windows asks for your permission first. Wockstar then turns off only the rules listed here that this computer controls. It doesn’t delete them, so you can turn them back on in wf.msc. Nothing changes if you say no.',
+           'Also allow Wockstar on Public networks',
            'Off unless you turn it on. Only for a network you trust, such as your home network when Windows calls it Public. Setting the network to Private is the better fix.',
            'Add the rules for Public networks', 'As you chose below, it also adds the same two rules for Public networks.',
            'The block rules were turned off. Start pairing again.',
-           'Save Garage couldn’t turn off the block rules. Turn them off by hand in wf.msc, as shown above, then check again.',
-           'Menu names can differ between versions. Save Garage’s python.exe is here:']
+           'Wockstar couldn’t turn off the block rules. Turn them off by hand in wf.msc, as shown above, then check again.',
+           'Menu names can differ between versions. Wockstar’s python.exe is here:']
 
     def test_in_every_language(self):
         js = (self.ROOT / 'ui' / 'app.js').read_text('utf-8')

@@ -143,7 +143,7 @@ class OutfitArtEndpoint(unittest.TestCase):
             png = b'\x89PNG\r\n\x1a\n' + b'\x00' * 32
             nets = [app.ipaddress.ip_network('127.0.0.0/8'), app.ipaddress.ip_network('192.168.1.0/24')]
             with patch.object(app, 'DATA', data_dir), patch.object(app, 'ALLOW_NETS', nets):
-                # another computer SAVEGARAGE_ALLOW lets use the page still can't write to this computer's data folder
+                # another computer WOCKSTAR_ALLOW lets use the page still can't write to this computer's data folder
                 st, out = post_raw('/api/outfit-art?key=l-9c0b9d3b', png, client='192.168.1.20')
                 self.assertEqual((st, out['error']), (403, 'forbidden'))
                 st, out = post_raw('/api/outfit-art/remove', b'{"key": "l-9c0b9d3b"}', 'application/json', client='192.168.1.20')

@@ -34,7 +34,7 @@ If tested on a console:
 
 - Console, system software and game version:
 - Before: what the game showed for the thing this changes:
-- What was done in Save Garage:
+- What was done in Wockstar:
 - After: what the game showed once the edited save loaded:
 - Screenshots or a clip from the console:
 

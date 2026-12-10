@@ -1,6 +1,6 @@
 """GitHub #190: on a ChromeOS Linux container the sign-in said "Can't reach GarlicSaves" while curl in a terminal got its
 device code, and Show details said nothing but the error code. Now an unreachable sign-in carries what curl did (exit
-code, its words scrubbed, which curl and its version, whether a proxy was used), Save Garage sends its own User-Agent,
+code, its words scrubbed, which curl and its version, whether a proxy was used), Wockstar sends its own User-Agent,
 and the proxy taken from the environment is the one curl itself would use for HTTPS (https_proxy, never http_proxy).
 
 The sign-in runs the real curl against a fake GarlicSaves on 127.0.0.1. Nothing goes to the network."""
@@ -84,7 +84,7 @@ class RealCurl(unittest.TestCase):
         g = garlic.Garlic(srv.url)
         g.user_agent = garlic.user_agent('1.56.0')
         self.assertEqual(first_code(g), 'ABCD-EFGH')
-        self.assertEqual(srv.seen, [('/api/v1/device/code', 'SaveGarage/1.56.0 (+https://github.com/NotHGM/save-garage)')])
+        self.assertEqual(srv.seen, [('/api/v1/device/code', 'Wockstar/1.56.0 (+https://github.com/NotHGM/save-garage)')])
 
     def test_a_proxy_that_is_off_is_named_in_the_details(self):
         dead = free_port()
@@ -127,7 +127,7 @@ class Proxy(unittest.TestCase):
             return garlic.Garlic.detect_proxy(server, with_source=True)
 
     def test_http_proxy_is_not_used_for_https(self):
-        # curl never uses http_proxy for an https:// address; before 1.56.0 Save Garage did (GitHub #190)
+        # curl never uses http_proxy for an https:// address; before 1.56.0 Wockstar did (GitHub #190)
         self.assertEqual(self.detect(http_proxy='http://10.0.0.1:3128'), ('', None))
         self.assertEqual(self.detect(HTTP_PROXY='10.0.0.1:3128'), ('', None))
 
@@ -175,15 +175,15 @@ class Scrub(unittest.TestCase):
 
 class UserAgent(unittest.TestCase):
     def test_versioned(self):
-        self.assertEqual(garlic.user_agent('1.56.0'), 'SaveGarage/1.56.0 (+https://github.com/NotHGM/save-garage)')
+        self.assertEqual(garlic.user_agent('1.56.0'), 'Wockstar/1.56.0 (+https://github.com/NotHGM/save-garage)')
         self.assertEqual(garlic.user_agent('1 2"x'), garlic.USER_AGENT)
 
     def test_the_app_sends_its_version(self):
-        self.assertEqual(app.G.user_agent, 'SaveGarage/%s (+https://github.com/NotHGM/save-garage)' % app.VERSION)
+        self.assertEqual(app.G.user_agent, 'Wockstar/%s (+https://github.com/NotHGM/save-garage)' % app.VERSION)
 
     def test_every_garlicsaves_request_carries_it(self):
         g = garlic.Garlic('http://127.0.0.1:9')
-        g.user_agent = 'SaveGarage/9.9.9 (+x)'
+        g.user_agent = 'Wockstar/9.9.9 (+x)'
         seen = []
 
         def run(cmd, **kw):
@@ -191,11 +191,11 @@ class UserAgent(unittest.TestCase):
             raise OSError(2, 'No such file or directory')
         with patch.object(garlic.subprocess, 'run', run):
             with self.assertRaises(garlic.SignInError):
-                g._device('/api/v1/device/code', {'name': 'Save Garage'})
+                g._device('/api/v1/device/code', {'name': 'Wockstar'})
             g.reachable()
         for cmd in seen[:1] + seen[-1:]:
             self.assertEqual(cmd[1], '-q')
-            self.assertEqual(cmd[cmd.index('-A') + 1], 'SaveGarage/9.9.9 (+x)')
+            self.assertEqual(cmd[cmd.index('-A') + 1], 'Wockstar/9.9.9 (+x)')
 
 
 class CurlEnv(unittest.TestCase):
@@ -205,9 +205,9 @@ class CurlEnv(unittest.TestCase):
 
     def test_packaged_linux_gets_the_systems_libraries(self):
         with patch.object(garlic.sys, 'frozen', True, create=True), patch.object(garlic.sys, 'platform', 'linux'):
-            with patch.dict(os.environ, {'LD_LIBRARY_PATH': '/opt/SaveGarage/_internal', 'LD_LIBRARY_PATH_ORIG': '/usr/local/lib'}):
+            with patch.dict(os.environ, {'LD_LIBRARY_PATH': '/opt/Wockstar/_internal', 'LD_LIBRARY_PATH_ORIG': '/usr/local/lib'}):
                 self.assertEqual(garlic.curl_env()['LD_LIBRARY_PATH'], '/usr/local/lib')
-            with patch.dict(os.environ, {'LD_LIBRARY_PATH': '/opt/SaveGarage/_internal'}):
+            with patch.dict(os.environ, {'LD_LIBRARY_PATH': '/opt/Wockstar/_internal'}):
                 os.environ.pop('LD_LIBRARY_PATH_ORIG', None)
                 self.assertNotIn('LD_LIBRARY_PATH', garlic.curl_env())
 
@@ -227,7 +227,7 @@ class AppState(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    STEPS = ('Save Garage used a proxy set on this computer (see Show details). If you don’t use a proxy, remove that setting and start Save Garage again.',
+    STEPS = ('Wockstar used a proxy set on this computer (see Show details). If you don’t use a proxy, remove that setting and start Wockstar again.',
              'If websites open but this keeps happening, copy the details below and add them to your report.')
 
     def test_steps_and_details_on_the_card(self):
