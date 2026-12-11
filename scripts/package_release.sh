@@ -121,39 +121,70 @@ copy_app "$MAC/app"
 cat > "$MAC/Start Wockstar.command" <<'SH'
 #!/bin/bash
 # Starts Wockstar. The first run sets up a private Python environment, which needs internet access.
-cd "$(dirname "$0")/app" || exit 1
-# an update cut short at the wrong moment can leave engine/ in its backup: put it back (the app then finishes the job)
-[ -f engine/main.py ] || { [ -f ../.update/backup/app/engine/main.py ] && mv ../.update/backup/app/engine engine; }
+# Python and pip run from the data folder, with absolute paths to the app: macOS privacy (TCC) can keep Terminal out of
+# Desktop, Downloads and Documents, and Python then fails at startup in a working directory there (os.getcwd()).
+case "$0" in /*) HERE="$(dirname "$0")";; *) HERE="$PWD/$(dirname "$0")";; esac
+APP="$HERE/app"
 SUPPORT="$HOME/Library/Application Support/Wockstar"
 VENV="$SUPPORT/venv"
+LOG="$SUPPORT/setup.log"
+BLOCKED="macOS is blocking Terminal from reading the folder Wockstar is in (Desktop, Downloads or Documents). Move the Wockstar folder to your home folder or Applications, or allow Terminal in System Settings, Privacy & Security, Files and Folders (or Full Disk Access), then start it again."
+stop() { echo "$1"; read -n 1 -s -r -p "Press any key to close."; exit 1; }
+why_failed() {   # why_failed <log>: what a setup step that failed printed, as network, blocked or its last error line
+  if grep -qE 'NewConnectionError|Failed to establish a new connection|nodename nor servname|Name or service not known|Temporary failure in name resolution|getaddrinfo failed|Network is unreachable|No route to host|Connection refused|Connection reset|Connection broken|Connection aborted|ConnectTimeoutError|ReadTimeoutError|[Tt]imed out|ProxyError|SSLError|CERTIFICATE_VERIFY_FAILED|IncompleteRead|\(from versions: none\)' "$1" 2>/dev/null; then
+    echo network
+  elif grep -qE 'PermissionError: \[Errno 1\]|Operation not permitted' "$1" 2>/dev/null; then
+    echo blocked
+  else
+    { grep -E 'Error|ERROR|error' "$1" || grep -v '^[[:space:]]*$' "$1"; } 2>/dev/null | tail -n 1 | sed 's/^[[:space:]]*//'
+  fi
+}
+setup_failed() {   # setup_failed <log>: say why setup stopped, and close
+  local why; why="$(why_failed "$1")"
+  case "$why" in
+    network) stop "Setup failed. Check your internet connection and try again.";;
+    blocked) stop "$BLOCKED";;
+    "") stop "Setup failed. Try again, and if it fails again, ask for help with what it printed above.";;
+    *) stop "Setup failed: $why";;
+  esac
+}
+mkdir -p "$SUPPORT" && cd "$SUPPORT" || stop "Wockstar can't use its data folder $SUPPORT."
+# an update cut short at the wrong moment can leave engine/ in its backup: put it back (the app then finishes the job)
+[ -f "$APP/engine/main.py" ] || { [ -f "$HERE/.update/backup/app/engine/main.py" ] && mv "$HERE/.update/backup/app/engine" "$APP/engine"; }
+if ! ERR="$( { ls "$APP" && cat "$APP/requirements.txt" "$APP/engine/main.py"; } 2>&1 >/dev/null )"; then
+  case "$ERR" in *"Operation not permitted"*) stop "$BLOCKED";; esac
+  echo "$ERR"
+  stop "Wockstar can't read its files in $APP. Unzip the download again and start it from the new folder."
+fi
 PY=""
-for c in python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3; do
+for c in python3.15 python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3; do
   if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then PY="$c"; break; fi
 done
-if [ -z "$PY" ]; then
-  echo "Wockstar needs Python 3.9 or newer. Install it from https://www.python.org/downloads/macos/ and open this again."
-  read -n 1 -s -r -p "Press any key to close."; exit 1
-fi
-mkdir -p "$SUPPORT"
+[ -n "$PY" ] || stop "Wockstar needs Python 3.9 or newer. Install it from https://www.python.org/downloads/macos/ and open this again."
 # the Python setup is kept between versions, so a version that needs a new package adds it here (issue #17)
 FRESH=""
 if [ ! -x "$VENV/bin/python" ]; then
   echo "Setting up Wockstar for the first time. This takes a minute."
-  "$PY" -m venv "$VENV" || { echo "Setup failed. Check your internet connection and try again."; rm -rf "$VENV"; read -n 1 -s -r -p "Press any key to close."; exit 1; }
+  if ! "$PY" -m venv "$VENV" >"$LOG" 2>&1; then cat "$LOG"; rm -rf "$VENV"; setup_failed "$LOG"; fi
   FRESH=1
 fi
 if ! "$VENV/bin/python" -c 'import psutil, cryptography' 2>/dev/null; then
   [ -n "$FRESH" ] || echo "Adding what this version of Wockstar needs. This takes a minute."
-  if ! "$VENV/bin/python" -m pip install -q -r requirements.txt; then
-    if [ -n "$FRESH" ] || ! "$VENV/bin/python" -c 'import cryptography' 2>/dev/null; then
-      echo "Setup failed. Check your internet connection and try again."; rm -rf "$VENV"; read -n 1 -s -r -p "Press any key to close."; exit 1
-    fi
+  if ! "$VENV/bin/python" -m pip install -q -r "$APP/requirements.txt" >"$LOG" 2>&1; then
+    cat "$LOG"
+    WHY="$(why_failed "$LOG")"
+    [ "$WHY" != blocked ] || stop "$BLOCKED"
+    if [ -n "$FRESH" ] || ! "$VENV/bin/python" -c 'import cryptography' 2>/dev/null; then rm -rf "$VENV"; setup_failed "$LOG"; fi
     # only psutil is missing: everything but sending back to consoles that ask for IPv6 data still works
-    echo "Wockstar couldn't add a package it needs (check your internet connection). It starts anyway; start it again once you're online."
+    if [ "$WHY" = network ]; then
+      echo "Wockstar couldn't add a package it needs (check your internet connection). It starts anyway; start it again once you're online."
+    else
+      echo "Wockstar couldn't add a package it needs (${WHY:-pip stopped}). It starts anyway; start it again to try once more."
+    fi
   fi
 fi
 echo "Wockstar is running. Keep this window open while you use it. Close it, or click Quit in the page, to stop."
-WOCKSTAR_DESKTOP=1 exec "$VENV/bin/python" engine/main.py --open
+WOCKSTAR_DESKTOP=1 exec "$VENV/bin/python" "$APP/engine/main.py" --open
 SH
 chmod +x "$MAC/Start Wockstar.command"
 cat > "$MAC/README.txt" <<'TXT'
@@ -165,6 +196,8 @@ Wockstar for macOS
 3. Allow access to devices on your local network when asked. Your PS5 needs to reach this Mac.
 4. Your browser opens Wockstar. Follow the steps on screen.
 
+If it says macOS is blocking Terminal or "Operation not permitted", move the Wockstar folder out of Desktop,
+Downloads and Documents (to your home folder or Applications) and start it again.
 Saves and backups are kept in ~/Library/Application Support/Wockstar.
 TXT
 build_json "$MAC/app/build.json" macos "$MAC/app/requirements.txt" "Start Wockstar.command" README.txt
@@ -180,6 +213,9 @@ The PS5 protocol uses ports 1004 to 1006, which Linux keeps for root. Allow them
   sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1004
 and set it back afterwards with ...=1024. Saves and backups are kept in ~/.local/share/Wockstar.
 TXT
+# the relay token, as copy_app does for Windows and macOS. A PyInstaller build's engine modules sit in _internal/, so
+# relayworker.load_token() looks one folder up from there: next to the Wockstar executable. build_json lists it.
+[ -f "$HOME/.config/savegarage-relay/token.hex" ] && cp "$HOME/.config/savegarage-relay/token.hex" build_out/dist/Wockstar/relay.token || true
 build_json build_out/dist/Wockstar/build.json linux
 tar -C build_out/dist -czf "$OUT/Wockstar-$VERSION-linux-x64.tar.gz" Wockstar
 

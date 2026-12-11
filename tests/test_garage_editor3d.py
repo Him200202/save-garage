@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = Path(__file__).resolve().parents[1]
 H = '36f2d2cf'
@@ -50,7 +51,7 @@ class Assemble(unittest.TestCase):
         src = (ROOT / 'ui' / 'garage3d.js').as_uri()
         script = "const G = await import(%s);\nconst M = %s;\nconst base = 'https://a.example/w/';\nconst V = G.readGarage(M, base)['%s'];\n" \
                  "const urls = a => a.files.map(f => [f.src.url.replace(base, ''), f.role]);\n%s" % (json.dumps(src), json.dumps(SAMPLE), H, body)
-        r = subprocess.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
+        r = nodescript.run(['node', '--input-type=module', '-e', script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
@@ -117,8 +118,10 @@ console.log(JSON.stringify({slot: V.mods.dddd0000?.slot, s5: V.configs['5'].slot
 class ThePage(unittest.TestCase):
     def test_editor_and_request(self):
         app = (ROOT / 'ui' / 'app.js').read_text('utf-8')
-        self.assertIn("['studio', 'Mod shop', 'wrench'", app)
-        self.assertIn("sub === 'studio' ? geEditor(s, plan)", app)
+        # 1.57.0 (studiomerge): the Mod shop is the Car Editor Studio: one tab, and the Mod shop's way in opens the studio
+        self.assertIn("['merge', 'Car Editor Studio', 'wrench'", app)
+        self.assertNotIn("['studio', 'Mod shop', 'wrench'", app)
+        self.assertIn("if (S.ga.sub === 'studio') { if (!ST.on) stOpen('mine'); else S.ga.sub = 'merge'; }", app)
         self.assertIn("if (main.querySelector('[data-ge3d-host]')) geMount(); else if (GE.viewer || S.ga.ge.want) geClose();", app)
         # the request garage.py MODS takes: parked cars by record id, an add's own mods, Experimental with them;
         # a parked car's mods carry the force flag (MODS FORCE) when the user turned it on for that car
@@ -139,7 +142,7 @@ class ThePage(unittest.TestCase):
         if not shutil.which('node'):
             self.skipTest('Node.js is not installed')
         names = ['bumper_f', 'livery', 'roof_attachments', 'spoiler']
-        r = subprocess.run(['node', '-e', 'const j = %s; console.log(JSON.stringify(%s.map(j)))' % (fn, json.dumps(names))], capture_output=True, text=True, timeout=30)
+        r = nodescript.run(['node', '-e', 'const j = %s; console.log(JSON.stringify(%s.map(j)))' % (fn, json.dumps(names))], capture_output=True, text=True, timeout=30)
         self.assertEqual(json.loads(r.stdout), ['%08x' % money.joaat(n) for n in names])
 
 

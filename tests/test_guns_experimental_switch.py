@@ -16,6 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import synth  # noqa: F401  (puts engine/ on the path)
 import guns
 from test_guns_copy_recipes import make_save
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UI = ROOT / 'ui' / 'app.js'
@@ -98,7 +99,7 @@ class Page(unittest.TestCase):
         self.assertNotIn('weapon wheel yet', self.js)
         self.assertIn('data-guns-exp', sec)
         self.assertIn("const adds = expOn ? `<div class=\"fields\">${rows}</div>${copySection}${expSection}` : '';", sec)
-        self.assertIn("${expOn ? standout + legendary : ''}${armory}", sec)   # standout and legendary weapons wait too (1.53.1); finishes, parts and discovery stay
+        self.assertIn("${expOn ? standout : ''}${armory}", sec)   # standout weapons wait too (1.53.1, one list in 1.57.0); finishes, parts and discovery stay
         done = cut(self.js, "    if (a === 'guns-complete' || a === 'guns-complete-clear') {", "    if (a === 'guns-all'")
         self.assertIn('gunsExpOn(s.file)', done)
         wd = cut(self.js, '  function wdOffered(', '\n  // a weapon variant')
@@ -109,7 +110,7 @@ class Page(unittest.TestCase):
         helpers = cut(self.js, '  const gunPicksOf = ', '\n  // the armory switches')
         sw = cut(self.js, "  const GUNS_EXP_KEY = ", "\n  // the armory switches")
         helpers = helpers.replace(sw, '')
-        out = json.loads(subprocess.run(['node', '-e', NODE % (helpers, sw)], capture_output=True, text=True, check=True).stdout)
+        out = json.loads(nodescript.run(['node', '-e', NODE % (helpers, sw)], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(out, {'off': False, 'withPicks': True, 'armoryOnly': False, 'kept': True})
 
     def test_translated(self):

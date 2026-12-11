@@ -42,6 +42,25 @@ LOOSE: per slot, the words of shared shop items (listed only in d7e2d44a) whose 
 record may hold in that slot without the model's own data naming them (a rim or livery bought from the shared list).
 garage.py uses them only to tell which slot a record's word is in (and ITEMS gives their items, to recognise the row).
 
+1.57.0 ADDITIONS (EXPERIMENTAL, not tested on a PS5; the interior and body slots garage.py INSTALLED_PART_SLOTS showed
+read-only, dev_scratch/findings/vehicles-weapons.md items 1, 2, 4 and 7). Each is written exactly as the slots above:
+the part's word in the car's record and the shop's item in a row at slotid_vmod_<model>_base_<suffix>, because that is
+what the game-written saves hold for each (read 9 Dec 2026 from 30 distinct decrypted saves, 164 cars with a record:
+every row of these slots names a word the record holds; steering 15/15, plaques 15/15, interior_shifter_head 15/15,
+bonnet_catches 25/25, bumper_f_canards 8/8, roof_scoops 6/6, sidesteps 2/2, the roll cage 4/4, induction 25/25 (the
+turbo), the bikes' seats 4/4, tyres_sidewall_sticker 31/31):
+  PER MODEL, as a bumper is: bumper_f_canards (canards), roof_scoops, sidesteps, induction (blowers, superchargers and
+    filters: the slot UPGRADES' turbo is held in, so the turbo is offered beside them, TURBO), interior_rollcage (its
+    vehicles.json slot is joaat('interior_rollcage') = 75705483) and seats (only the bikes' and the Airgator's data has
+    the slot: a car's seat row, Modern High-end Seats on five game-written cars, is held with no word in the record, so
+    car seats are left out).
+  SHOP, as the 1.55.0 shop slots are (the category's items are listed only in d7e2d44a, every one named): bonnet_catches,
+    steering, interior_shifter_head, plaques and tyres_sidewall_sticker (tyre lettering, category b467df79), on the
+    models whose own data has the slot or a game-written save showed it (SEEN).
+  Left out: tyre_presets (tyres: 16 of 16 rows have no word in the record, so what the record holds for a tyre is not
+    known), car seats (above), window tint and paint (as before), the body kit (its row is without its word) and the
+    brake discs (none of their 13 items has a name in the game's text: the shop doesn't sell them as a part).
+
 1.55.0 ADDITIONS (EXPERIMENTAL, not tested on a PS5; every one is the shape game-written saves hold: the part's word in
 the car's record and the shop's item in a row at slotid_vmod_<model>_base_<suffix>, read again from the owner's
 game-written saves on 7 Dec 2026, dev_scratch/findings/vehicles-weapons.md items 3, 6, 8 and 9):
@@ -66,6 +85,13 @@ game-written saves on 7 Dec 2026, dev_scratch/findings/vehicles-weapons.md items
     every road model with slots (not aircraft, boats, trains, trailers or bicycles).
   NAMES: the game's own name of each option (its English text in the item database: relations 50b297c8, kind
     1e32a1bb, from the text tables of --text), for the page; display only.
+1.57.0 PLATES (EXPERIMENTAL as every MODS slot): the plate design slot offers every plate design the game has
+(engine/garageplatedesigns.py, tools/gen_garageplates.py: 94 designs, each a car word and a bike word), not only the 38
+the shop sells: a model gets the words of its own plate kind (the kind its configurations' plate words are; every
+plate word the owner's saves hold is a car word on a car and a bike word on a bike), plus its configurations' own plate
+words. Every design word is in LOOSE, so a record holding one is read whatever it is. A design the shop sells is written
+with its shop item, as before; one it doesn't (dealer, government, military, other states) has no item in the
+catalogue and is written as its word alone, the way the game's own configurations hold their plate (garage.py MODS).
 """
 import json
 import re
@@ -76,6 +102,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'engine'))
 import garage  # noqa: E402
+import garageplatedesigns as gpd  # noqa: E402
 import money  # noqa: E402
 
 J = money.joaat
@@ -136,11 +163,28 @@ SLOTS = (
     ('engine', 'Engine'),
     ('transmission', 'Transmission'),
     ('boost', 'Boost'),
+    # 1.57.0 (module notes, 1.57.0 ADDITIONS)
+    ('bumper_f_canards', 'Canards'),
+    ('roof_scoops', 'Roof scoop'),
+    ('sidesteps', 'Side steps'),
+    ('induction', 'Induction'),
+    ('bonnet_catches', 'Hood catches'),
+    ('interior_rollcage', 'Roll cage'),
+    ('steering', 'Steering wheel'),
+    ('seats', 'Seats'),
+    ('interior_shifter_head', 'Shifter'),
+    ('plaques', 'Interior plaque'),
+    ('tyres_sidewall_sticker', 'Tyre lettering'),
 )
-NEW_SLOTS = ('wheel_rim_size', 'plate_front_rear', 'plate_base', 'plate_position', 'respray_ext_bumper_f', 'respray_ext_bumper_r',
-             'respray_ext_bonnet', 'respray_ext_mirrors', 'respray_ext_trim1', 'respray_ext_roof', 'respray_ext_spoiler_body',
-             'respray_ext_bedliner', 'respray_eng_exh_tips', 'respray_int_stitching', 'respray_wheel_brake_caliper',
-             'light_tint_front', 'exhaust_vfx', 'engine', 'transmission', 'boost')    # 1.55.0 (module notes)
+NEW_155 = ('wheel_rim_size', 'plate_front_rear', 'plate_base', 'plate_position', 'respray_ext_bumper_f', 'respray_ext_bumper_r',
+           'respray_ext_bonnet', 'respray_ext_mirrors', 'respray_ext_trim1', 'respray_ext_roof', 'respray_ext_spoiler_body',
+           'respray_ext_bedliner', 'respray_eng_exh_tips', 'respray_int_stitching', 'respray_wheel_brake_caliper',
+           'light_tint_front', 'exhaust_vfx', 'engine', 'transmission', 'boost')      # 1.55.0 (module notes)
+NEW_157 = ('bumper_f_canards', 'roof_scoops', 'sidesteps', 'induction', 'bonnet_catches', 'interior_rollcage', 'steering',
+           'seats', 'interior_shifter_head', 'plaques', 'tyres_sidewall_sticker')     # 1.57.0 (module notes)
+NEW_SLOTS = NEW_155 + NEW_157
+# the slots with no 3D part of their own: a finish, a size, a tint, flames, a stage, a level, a boost, tyre lettering
+NOT_3D = tuple(s for s in NEW_155 if s not in ('plate_front_rear', 'plate_base', 'plate_position')) + ('tyres_sidewall_sticker',)
 # 1.55.0 SHOP: the catalogue category whose shared items a slot offers (the category of every row the game-written saves
 # hold at slotid_vmod_<model>_base_<suffix>, each with its word in the record)
 SHOP = {
@@ -150,6 +194,9 @@ SHOP = {
     'respray_ext_spoiler_body': 0x43fc2904, 'respray_ext_bedliner': 0xa249160f, 'respray_eng_exh_tips': 0x6319d10e,
     'respray_int_stitching': 0xb8556cdd, 'respray_wheel_brake_caliper': 0x31b7bfe7, 'light_tint_front': 0x651762bb,
     'exhaust_vfx': 0xded0e412, 'transmission': 0x0f3a0d64, 'boost': 0x75de45b1,
+    # 1.57.0 SHOP: hood catches, steering wheels, shifter heads, interior plaques and tyre lettering
+    'bonnet_catches': 0x09bc18f8, 'steering': 0xe0ae768d, 'interior_shifter_head': 0x0d0e839e, 'plaques': 0xcbd37e6c,
+    'tyres_sidewall_sticker': 0xb467df79,
 }
 ENGINE_CAT, RIM_CAT = 0x5dfaf8f2, 0x2f8805ac
 PERF = ('transmission', 'boost')                         # every road model with slots (module notes)
@@ -161,7 +208,12 @@ SEEN = {
     'light_tint_front': ('schafter3', 'yosemite1500'), 'exhaust_vfx': ('sentinelclassic2',),
     'respray_ext_spoiler_body': ('cometretro', 'ganado', 'greta', 'sentinelclassic2'), 'respray_eng_exh_tips': ('impaler6',),
     'respray_wheel_brake_caliper': ('allander',),
+    # 1.57.0: the owner's game-written saves and the 100% save, 9 Dec 2026 (the word in the record, the shop's row)
+    'bonnet_catches': ('cavalcade3', 'italirsx', 'thrax', 'zorrusso'), 'tyres_sidewall_sticker': ('cavalcade3',),
 }
+# 1.57.0 induction: the turbo (UPGRADES' item, its word and row the same on every vehicle class, confirmed on a PS5) is
+# offered beside a model's own blowers and filters: the game holds one of them in the slot
+TURBO = garage.UPGRADES['turbo']['word']
 # ENGINE: the families of the shop's engine stages (<family>_statmod_engine<N>, N = 1 to 4) and the bikes' four (their
 # names aren't known; the bikes' configurations use them together, one family by the stages' links); SEEN_ENGINE: a
 # family a game-written save showed on a model whose configurations name none (only cmn_ words): the '70 Ganado's
@@ -334,6 +386,7 @@ def build(vehicles_path, liveries_path, catalogue_path, text_dir):
             for s2 in loose:
                 if s2 != s and w in loose[s2]:
                     raise SystemExit('word %08x is loose in %s and %s' % (w, s, s2))
+    loose['plate_front_rear'] |= set(gpd.WORD)           # 1.57.0 PLATES: every design's words, so a record's is read
     loose_all = {w: s for s, ws in loose.items() for w in ws}
     for m in models:
         name, v = m['name'], V[m['name']]
@@ -359,6 +412,17 @@ def build(vehicles_path, liveries_path, catalogue_path, text_dir):
             mine = {w for w in own_words if w in cat_words[c]}
             if opts.get(s) or mine or name in SEEN.get(s, ()):
                 opts[s] |= shop_words[s] | mine
+        # 1.57.0 PLATES: every plate design the game has (garageplatedesigns), in the model's own plate kind (a car's
+        # plate words for a car, a bike's for a bike), and the model's own configurations' plate words whatever they are
+        if opts.get('plate_front_rear'):
+            cfg_words = {w for c in configs for w in c}
+            kind = gpd.kind_of(cfg_words) or gpd.kind_of(opts['plate_front_rear'] & own_words)
+            if kind:
+                opts['plate_front_rear'] = {w for w in opts['plate_front_rear'] if gpd.WORD.get(w, (0, kind))[1] == kind
+                                            or w in cfg_words} | set(gpd.words(kind))
+                stats['plates_' + kind] += 1
+            else:
+                stats['plates_no_kind'] += 1
         # 1.55.0 rims: the shop's shared rims of the model's wheel family (a model whose rims only its configurations name,
         # as the bikes', gets the slot with them)
         own_rims = {w for w in own_words if w in cat_words[RIM_CAT]}
@@ -371,6 +435,13 @@ def build(vehicles_path, liveries_path, catalogue_path, text_dir):
                 if len(fams) == 1 or fams[fam] * 2 > sum(fams.values()):
                     opts['rims'] |= shared_rims[fam]
                     stats['rims_' + fam] += 1
+        # 1.57.0 induction: the turbo beside the model's own blowers and filters
+        if opts.get('induction'):
+            opts['induction'].add(TURBO)
+        # 1.57.0 seats: only where the model's own parts name the slot (the bikes' and the Airgator's): a car's seats are
+        # held as a row with no word in the record (the module notes), so a catalogue item alone doesn't give the slot
+        if not any(SLOT_OF_HASH.get(int(md['slot'], 16)) == 'seats' for md in v.get('mods') or []):
+            opts.pop('seats', None)
         # 1.55.0 engine: the family the model's configurations use (one family only), else SEEN_ENGINE
         fs = {family_of_word[w] for c in configs for w in c if w in family_of_word}
         fam = next(iter(fs)) if len(fs) == 1 else SEEN_ENGINE.get(name) if not fs else None
@@ -428,7 +499,8 @@ def build(vehicles_path, liveries_path, catalogue_path, text_dir):
     for w in offered:
         if w in rim_group:
             groups[rim_group[w]].add(w)
-    lists = {s: shop_words[s] for s in SHOP}
+    lists = {s: shop_words[s] for s in SHOP if s != 'plate_front_rear'}
+    lists.update({'plate_front_rear:' + k: set(gpd.words(k)) for k in ('car', 'bike')})   # 1.57.0 PLATES
     lists.update({'rims:' + f: ws for f, ws in shared_rims.items()})
     lists.update({'engine:' + f: set(ws) for f, ws in families.items()})
     return out, items, {s: sorted(ws) for s, ws in loose.items()}, stats, \
@@ -470,8 +542,10 @@ def render(mods, items, loose, stats, names, groups, lists):
     w('A word without one is written without a row (as a configuration\'s part is).')
     w('LOOSE: {suffix: words}: shared shop parts of that slot (rims, liveries, aerials, the 1.55.0 shop slots) a record')
     w('may hold.')
-    w('NEW: the slots 1.55.0 added (EXPERIMENTAL, not tested on a PS5): wheel size, plate design, frame and position, the')
-    w('per-part finishes, headlight tint, exhaust flames, engine stages, transmission levels and boost (nitrous or KERS).')
+    w('NEW: the slots 1.55.0 and 1.57.0 added (EXPERIMENTAL, not tested on a PS5): wheel size, plate design, frame and')
+    w('position, the per-part finishes, headlight tint, exhaust flames, engine stages, transmission levels and boost (nitrous')
+    w('or KERS); since 1.57.0 (NEW_157) canards, roof scoop, side steps, induction, hood catches, roll cage, steering wheel,')
+    w('seats, shifter, interior plaque and tyre lettering.')
     w('SHARED: the slots whose options are the shop\'s shared items (any model with the slot may hold any of them).')
     w('NOT_3D: the slots with no 3D part of their own (the page shows no model for them).')
     w('NAMES: {name: words}: the game\'s own name of an option (its item\'s English text), for the page only.')
@@ -514,7 +588,8 @@ def render(mods, items, loose, stats, names, groups, lists):
     w('}')
     w('NEW = %r' % (NEW_SLOTS,))
     w('SHARED = %r' % (tuple(SHOP) + ('engine',),))
-    w('NOT_3D = %r' % (tuple(s for s in NEW_SLOTS if s not in ('plate_front_rear', 'plate_base', 'plate_position')),))
+    w('NEW_157 = %r' % (NEW_157,))
+    w('NOT_3D = %r' % (NOT_3D,))
     by_name = defaultdict(list)
     for wd, n in names.items():
         by_name[n].append(wd)

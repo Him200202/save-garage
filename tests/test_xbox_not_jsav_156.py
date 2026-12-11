@@ -16,7 +16,7 @@ sealed it with the game's key values made it so. Wockstar never writes one:
   owner's saves and key file are on this machine.
 
 The card says so: Wockstar can't read the save, nothing was sent and no save was changed, download again from the
-Xbox cloud (or choose another copy) or check that it is a story save, in all 12 languages."""
+Xbox cloud (or choose another copy) or check that it is a story save, in all 13 languages."""
 import copy
 import hashlib
 import json
@@ -293,7 +293,7 @@ class TheCard(unittest.TestCase):
         texts = ['Wockstar can’t read this save', 'Wockstar can’t read what’s inside this save, so it won’t open it. It may not be a story save, or it may be damaged.',
                  'Nothing was sent, and no save was changed.', 'Check that it is a story save: the Autosave or a save you made in the game.',
                  'Download your saves again from the Xbox cloud, then open the editor.', 'Choose another copy of the save.', 'Go to Download']
-        self.assertEqual(len(PC.LANGS), 12)
+        self.assertEqual(len(PC.LANGS), 13)
         for code, d in PC.LANGS.items():
             for t in texts:
                 with self.subTest(lang=code, text=t):
@@ -306,7 +306,7 @@ class TheCard(unittest.TestCase):
         js = (ROOT / 'ui' / 'app.js').read_text('utf-8')
         self.assertIn('xbox_not_jsav: PLAT_UNREADABLE', js)
         self.assertIn("if (raw === 'xbox_not_jsav' && ctx.kind === 'xbox')", js)
-        r = subprocess.run(['node', '--check', str(ROOT / 'ui' / 'app.js')], capture_output=True, text=True)
+        r = subprocess.run(['node', '--check', str(ROOT / 'ui' / 'app.js')], capture_output=True, text=True, encoding='utf-8', errors='replace')
         self.assertEqual(r.returncode, 0, r.stderr)
 
 

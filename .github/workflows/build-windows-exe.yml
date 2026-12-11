@@ -18,12 +18,17 @@
 #      background (random port + one-time token, 127.0.0.1 only); see
 #      desktop/WockstarShell/README.md. The older engine-only folder is
 #      still uploaded too, as "Wockstar-windows-x64" (it opens in a browser).
-#   5. Release: tag v1.56.0 (matching engine/app.py VERSION). The workflow
-#      also makes build_out/release/Wockstar-1.56.0-windows-x64-app.zip
-#      (top folder Wockstar/: shell + engine + _internal + build.json with
-#      wockstar:true) and SHA256SUMS.txt, and attaches them to the GitHub
-#      Release. Installed Wockstar builds self-update from THIS fork's
-#      releases only (Him200202/save-garage), never upstream.
+#   5. Release: tag v1.58.0 (matching engine/app.py VERSION; every later tag
+#      the same way). The workflow also makes
+#      build_out/release/Wockstar-1.58.0-windows-x64-app.zip (top folder
+#      Wockstar/: shell + engine + _internal + build.json with wockstar:true
+#      and shellMin + pinned/wockstar-1.55.0-engine.zip, the exact pinned
+#      1.55.0) and SHA256SUMS.txt, and attaches them to the GitHub Release.
+#      A build-time gate below FAILS the run if any of that layout is wrong,
+#      so every future tag ships the shape installed builds update from.
+#      Installed Wockstar builds self-update from THIS fork's releases only
+#      (Him200202/save-garage), never upstream, and an in-app update never
+#      replaces the shell (Wockstar.exe) or the pinned 1.55.0.
 #
 # Signing: SHA256SUMS.txt must carry SHA256SUMS.txt.sig, an Ed25519
 # signature by Wockstar's own release key (public half pinned in
@@ -124,6 +129,65 @@ jobs:
           Set-Content -NoNewline -Path build_out/release/SHA256SUMS.txt -Value "$hash  $zip`n"
           Get-ChildItem build_out/release
           "WOCKSTAR_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      # The layout gate: an installed Wockstar only ever updates from an asset
+      # with exactly this name and shape (engine/updater.py, the shell), so a
+      # release that drifts fails HERE, not on the user's PC. Every future
+      # tag goes through it. Checks the zip itself, not the folder it came from.
+      - name: Gate the release zip layout (name, shell, engine, build.json, pinned 1.55.0)
+        shell: python
+        run: |
+          import hashlib, json, os, re, sys, zipfile
+          from pathlib import Path
+          PINNED = "2ff39d7fb6f3a64fa98d56b2cc44ae564f25af7b0b2b891dc17037f11ba35d50"
+          bad = []
+          version = re.search(r"^VERSION = '([^']+)'", Path("engine/app.py").read_text(), re.M).group(1)
+          ref = os.environ.get("GITHUB_REF", "")
+          if ref.startswith("refs/tags/v") and ref != "refs/tags/v" + version:
+              bad.append(f"tag {ref} does not match engine VERSION {version}")
+          name = f"Wockstar-{version}-windows-x64-app.zip"
+          zips = sorted(p.name for p in Path("build_out/release").glob("*.zip"))
+          if zips != [name]:
+              bad.append(f"release zips are {zips}, the updater only looks for {name}")
+          sums = Path("build_out/release/SHA256SUMS.txt")
+          if not sums.is_file() or name not in sums.read_text():
+              bad.append("SHA256SUMS.txt is missing or does not name the app zip")
+          if not bad:
+              with zipfile.ZipFile(Path("build_out/release") / name) as z:
+                  names = [i.filename for i in z.infolist() if not i.is_dir()]
+                  for want in ("Wockstar/Wockstar.exe", "Wockstar/WockstarEngine.exe",
+                               "Wockstar/build.json", "Wockstar/pinned/wockstar-1.55.0-engine.zip"):
+                      if want not in names:
+                          bad.append(f"{want} is missing from the zip")
+                  if not any(n.startswith("Wockstar/_internal/") for n in names):
+                      bad.append("Wockstar/_internal/ is missing from the zip")
+                  if any(not n.startswith("Wockstar/") for n in names):
+                      bad.append("the zip holds files outside its Wockstar/ folder")
+                  if "Wockstar/build.json" in names:
+                      build = json.loads(z.read("Wockstar/build.json"))
+                      shell = re.search(r'Version = "([0-9.]+)"',
+                                        Path("desktop/WockstarShell/Program.cs").read_text()).group(1)
+                      csproj = re.search(r"<Version>([0-9.]+)</Version>",
+                                         Path("desktop/WockstarShell/WockstarShell.csproj").read_text()).group(1)
+                      if build.get("flavour") != "windows-app" or build.get("version") != version \
+                              or build.get("wockstar") is not True:
+                          bad.append(f"build.json is {build}, not the windows-app build of {version}")
+                      need = build.get("shellMin")
+                      if not (isinstance(need, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", need)):
+                          bad.append(f"build.json shellMin is {need!r}")
+                      elif tuple(map(int, shell.split("."))) < tuple(map(int, need.split("."))):
+                          bad.append(f"the zip's shell {shell} is older than its own shellMin {need}")
+                      if shell != csproj:
+                          bad.append(f"shell version {shell} (Program.cs) != {csproj} (csproj)")
+                  if "Wockstar/pinned/wockstar-1.55.0-engine.zip" in names:
+                      got = hashlib.sha256(z.read("Wockstar/pinned/wockstar-1.55.0-engine.zip")).hexdigest()
+                      if got != PINNED:
+                          bad.append(f"pinned 1.55.0 hash is {got}, not the exact 1.55.0 bytes")
+          if bad:
+              print("RELEASE LAYOUT GATE FAILED:")
+              [print(" -", b) for b in bad]
+              sys.exit(1)
+          print(f"release layout gate ok: {name}, shell + engine + _internal + build.json + pinned 1.55.0")
 
       # Optional in-runner signing. The private key comes only from the
       # WOCKSTAR_UPDATE_PRIVATE_KEY secret, is written outside the repo,

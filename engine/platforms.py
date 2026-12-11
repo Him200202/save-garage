@@ -58,6 +58,7 @@ import zipfile
 import zlib
 from collections import OrderedDict
 
+import encsave
 import xboxsave as X
 
 TITLE_ID = '7952987A'
@@ -82,6 +83,9 @@ MAX_ENTRIES = 4096
 MERGE_VERSION = 1000                               # a slot folder's version when the player's own isn't known
 README = 'README - Wockstar.txt'
 DEVICE_RE = re.compile(r'(?i)(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])')
+# what a Mac's Archive Utility or Finder puts in a zip besides the files (1.57.0): the __MACOSX/ folder of AppleDouble
+# "._name" files, and .DS_Store. They are left out of every zip, so they can't look like a second copy of a save.
+MAC_JUNK = '__macosx'
 
 
 class PlatformError(X.XboxSaveError):
@@ -184,24 +188,39 @@ def _bad_unicode_path(info):
     return False
 
 
+def _mac_junk(parts):
+    return any(p.lower() == MAC_JUNK for p in parts) or parts[-1].startswith('._') or parts[-1] == '.DS_Store'
+
+
 def zip_members(data):
     """The members of a zip, checked: no name that could leave the folder or that Windows can't hold, no link, no
     encryption, stored or deflated only, at most MAX_ENTRIES, no name twice (in any case) and no file where a folder
-    is. Returns (ZipFile, [(parts, ZipInfo)]); nothing is unpacked yet."""
+    is. Returns (ZipFile, [(parts, ZipInfo)]); nothing is unpacked yet. 1.57.0: a backslash in a name is a folder
+    separator, as zips made on Windows write them (until then such a zip was refused), and a Mac's __MACOSX/, ._ files
+    and .DS_Store are left out."""
     if not 0 < len(data) <= MAX_UPLOAD:
         raise PlatformError('platform_too_big', '%d bytes' % len(data))
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
         infos = z.infolist()
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, ValueError, EOFError) as e:
+        # a zip that starts as one but has no end (its list of files comes last): a download that didn't finish
+        if data[:4] == b'PK\x03\x04' and data.rfind(b'PK\x05\x06') < 0:
+            raise PlatformError('file_partial', 'a zip cut short: %s' % str(e)[:100])
         raise PlatformError('platform_bad_zip', str(e)[:120])
     if len(infos) > MAX_ENTRIES:
         raise PlatformError('platform_bad_zip', '%d entries' % len(infos))
     out, seen, files = [], set(), set()
     for info in infos:
-        name = info.filename
+        if '\0' in info.orig_filename:
+            raise PlatformError('platform_bad_zip', 'an entry Wockstar does not open: %r' % info.filename[:120])
+        # Windows tools (an old Compress-Archive, some zip programs) write folder\file; zipfile turns that into folder/file
+        # on Windows only, so it is done here for every system (is_dir() then sees a folder's trailing separator too)
+        info.filename = name = info.filename.replace('\\', '/')
         parts = name.rstrip('/').split('/')
-        if ('\0' in info.orig_filename or '\\' in info.orig_filename or _bad_unicode_path(info)
+        if _mac_junk(parts):
+            continue
+        if (_bad_unicode_path(info)
                 or name.startswith('/') or any(_bad_part(p) for p in parts)
                 or stat.S_ISLNK(info.external_attr >> 16) or info.flag_bits & 1
                 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
@@ -366,13 +385,24 @@ def profile_summary(profile):
 
 
 # ---------------------------------------------------------------- what an upload is
-SLOT_NAME_RE = re.compile(r'(SARC[0-9]{4}|memory\.dat)(?:\.[A-Za-z0-9]{1,8})?')
+# a decrypted save's name, with what a browser or a copy adds to it (1.57.1: SARC0000.download, "SARC0000 1",
+# SARC0000_1_1, "memory (1).dat") and an extension (SARC0007.bin)
+SLOT_NAME_RE = re.compile(r'(?:(SARC[0-9]{4})%s|(memory)%s\.dat%s)(?:\.[A-Za-z0-9]{1,12})?'
+                          % (X.COPY_SUFFIX, X.COPY_SUFFIX, X.COPY_SUFFIX), re.I)
 
 
 def _jsav_name(name):
     """The local-file name (SARC0001, memory.dat) a decrypted file's name gives, or None."""
     m = SLOT_NAME_RE.fullmatch((name or '').replace('\\', '/').rsplit('/', 1)[-1])
-    return m.group(1) if m else None
+    return None if not m else 'memory.dat' if m.group(2) else _canon_save(m.group(1))
+
+
+def _canon_save(name):
+    """SARC0001 or memory.dat as the PS5 writes them, from the name in any case (sarc0001, MEMORY.DAT), or None."""
+    n = str(name or '')
+    if n.lower() == 'memory.dat':
+        return 'memory.dat'
+    return n.upper() if STORY_RE.fullmatch(n.upper()) else None
 
 
 def _hint(text):
@@ -405,12 +435,55 @@ def _xbox_picks(default):
     return [default] + [p for p in XBOX_FORMAT if p != default] + [PCPORT]
 
 
+# 1.58.0 (Discord thread 1580834813580021770, Xbox): a player looking for an older save opened files of an Xbox download's
+# folder (xbox-cloud/downloads/<time>, or a send's backup): numbered folders and files (containers/0001,
+# containers/0015, atoms/0000.bin), and got "That file can't be opened here". What isn't a save there (a Save Game
+# Header, a manifest.raw.json, a settings container, backup.json) now says what it is: xbox_download_part, whose card
+# says the numbers are the cloud's containers, one per save slot, not backups of different times, and points to Restore
+# an older save. Only a file (or zip) that would have been refused anyway, and only by the names Wockstar gives.
+XBOX_KEPT_FILES = {'backup.json', 'container-index.json', 'title_metadata.json', 'workspace.json', 'manifest.raw.json',
+                   'placed.json', 'sent.json', 'plan.json', 'journal.json'}
+XBOX_KEPT_DIRS = {'containers', 'atoms', 'editable', 'before-upload', 'after-upload', 'xbox-cloud'}
+_XBOX_KEPT_PART = re.compile(r'[0-9]{4}\.bin|[0-9]{4}-save game (data|header)|[0-9]{4}-sarc[0-9]{4},savedgame'
+                             r'|[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}_[0-9]{6}')
+XBOX_KEPT_WHY = {'xbox_header_blob_only', 'platform_json_only', 'xbox_not_a_save', 'platform_no_saves', 'xbox_not_story',
+                 'file_web_page', 'xbox_unknown_version', 'xbox_unknown_flags'}
+
+
+def xbox_kept_part(name, data=b''):
+    """Whether name (a file's name, or a folder's path), or a zip's members, are what Wockstar writes in an Xbox
+    download or backup folder."""
+    paths = [str(name or '')]
+    if data[:4] in (b'PK\x03\x04', b'PK\x05\x06'):
+        try:
+            paths += ['/'.join(p) for p, _ in zip_members(data)[1]]
+        except (X.XboxSaveError, ValueError, OSError):
+            pass
+    for path in paths:
+        parts = [p for p in path.replace('\\', '/').split('/') if p]
+        if any(p.lower() in XBOX_KEPT_DIRS or _XBOX_KEPT_PART.fullmatch(p.lower()) for p in parts[:-1]):
+            return True
+        if parts and (parts[-1].lower() in XBOX_KEPT_FILES or _XBOX_KEPT_PART.fullmatch(parts[-1].lower())):
+            return True
+    return False
+
+
 def inspect(name, data):
+    """inspect_upload(name, data), and when what it says can't be opened is a part of an Xbox download or backup Wockstar
+    made (xbox_kept_part, 1.58.0): why xbox_download_part, and 'whyBefore' the code it had."""
+    out = inspect_upload(name, data)
+    if not out['supported'] and out.get('why') in XBOX_KEPT_WHY and xbox_kept_part(name, bytes(data)):
+        out['whyBefore'], out['why'] = out['why'], 'xbox_download_part'
+    return out
+
+
+def inspect_upload(name, data):
     """What an upload is, without the key values: {'kind', 'platform', 'platforms', 'saves': [...], ...}. kind: jsav
     (a decrypted PS5 save), asav (a container: PS5, or Xbox format), slayer (a GarlicSaves chives.dat), xbox-zip (Save
     Game Data and Save Game Header blobs), profile (a VIctory profile zip), backup (a title-folder backup), ps5-zip (a
-    PS5 save folder zipped: Garlic Save Manager's decrypted export, or Wockstar's), files (a zip of save files), or
-    unknown. platform: where it most likely comes from; platforms: where it could (the page lets the player say).
+    PS5 save folder zipped: Garlic Save Manager's decrypted export, or Wockstar's), files (a zip of save files), enc-zip
+    (1.57.0: encrypted PS5 images and nothing else, why platform_encrypted, for Open an encrypted save), or unknown. A
+    zip with no story save also says what it holds ('found', zip_found). platform: where it most likely comes from; platforms: where it could (the page lets the player say).
     Each save: {'id', 'slot', 'name', 'title', 'time', 'percent', 'autosave', 'version', 'encrypted', 'supported',
     'why'}. Never raises for a file it doesn't know: kind unknown, supported false, why the code."""
     data = bytes(data)
@@ -440,12 +513,16 @@ def inspect(name, data):
 def _inspect_file(name, data):
     guess = _hint(name)
     base = (name or '').replace('\\', '/').rsplit('/', 1)[-1]
+    if data[:4] == b'JSAV' and X.jsav_cut_short(data):
+        raise PlatformError('file_partial', 'a JSAV that ends before its index says')
     if data[:4] == b'JSAV':
         n = _jsav_name(name)
         save = {'slot': X.AUTOSAVE_SLOT if n == 'memory.dat' else n, 'name': n, 'title': None, 'time': None, 'percent': None,
                 'autosave': n == 'memory.dat', 'version': None, 'encrypted': False, 'supported': n is not None,
                 'why': None if n else 'platform_jsav_name'}
         return {'kind': 'jsav', 'platform': 'ps5', 'platforms': ['ps5'], 'saves': [save]}
+    if data[:4] == b'ASAV' and len(data) < X.HDR:
+        raise PlatformError('file_partial', 'an ASAV header cut short: %d bytes' % len(data))
     if data[:4] == b'ASAV':
         h = X.parse_header(data)
         if base == X.BLOB_DATA:
@@ -454,18 +531,33 @@ def _inspect_file(name, data):
             guess = 'victory'                          # a VIctory or Whiplash slot's data file
         platform = _platform_of_version(h.version, guess)
         return {'kind': 'asav', 'platform': platform, 'platforms': ['ps5'] if platform == 'ps5' else _xbox_picks(platform),
-                'saves': [_save_of_header(h, len(data))]}
+                'saves': [_cut_short(_save_of_header(h, len(data)))]}
     if data.startswith(b'SLAYER1\0'):
         inner = X.unwrap_slayer(data)
         if inner is None:
             raise PlatformError('xbox_not_a_save', 'a chives.dat without a save in it')
         h = X.parse_header(inner)
-        return {'kind': 'slayer', 'platform': 'ps5', 'platforms': ['ps5'], 'saves': [_save_of_header(h, len(inner))]}
+        return {'kind': 'slayer', 'platform': 'ps5', 'platforms': ['ps5'],
+                'saves': [_cut_short(_save_of_header(h, len(inner)))]}
     if len(data) == X.SGH_SIZE and struct.unpack_from('<I', data, 0)[0] == X.SGH_VERSION:
         raise PlatformError('xbox_header_blob_only', 'the Save Game Header, not the save')
-    if data[:1] == b'{' or data[:3] == b'\xef\xbb\xbf':
+    if data[:1] == b'{' or data[:4] == b'\xef\xbb\xbf{':
         raise PlatformError('platform_json_only', 'save data as text, without the JSAV around it')
-    raise PlatformError('xbox_not_a_save', 'not a GTA VI save Wockstar knows')
+    # 1.57.1: what it is instead, by its contents (xboxsave.not_a_save): an encrypted PS5 save image goes to Open an
+    # encrypted save, under the name its own name still gives (sdimg_SAVEDATASARC0001 (1) is sdimg_SAVEDATASARC0001)
+    why = X.not_a_save(data, name)
+    if why == 'file_ps5_image':
+        image = encsave.loose_image(name)
+        return {'kind': 'enc-image', 'platform': 'ps5', 'platforms': ['ps5'], 'saves': [], 'why': why,
+                'images': [image] if image else []}
+    raise PlatformError(why, 'not a GTA VI save Wockstar knows')
+
+
+def _cut_short(save):
+    """A single file's save the header says is longer than the file: a download that didn't finish (1.57.1)."""
+    if save.get('why') == 'xbox_truncated':
+        save['why'] = 'file_partial'
+    return save
 
 
 def _inspect_zip(name, data):
@@ -496,9 +588,36 @@ def _inspect_zip(name, data):
         return {'kind': 'backup' if backup else 'profile', 'platform': platform,
                 'platforms': _xbox_picks(platform), 'saves': saves,
                 'profile': profile_summary(profile)}
-    if any(any(x.startswith('sdimg_') for x in p) for p in names):
-        return _inspect_ps5_zip(z, members)
-    return _inspect_files_zip(z, members, hint)
+    if any(any(x.lower().startswith('sdimg_') for x in p[:-1]) for p in names):
+        got = _inspect_ps5_zip(z, members)
+        if got['saves']:
+            return got
+    got = _inspect_files_zip(z, members, hint)
+    if got['saves']:
+        return got
+    # 1.57.0: a zip of the encrypted images as they come off the PS5 (sdimg_SAVEDATASARC0001, sdimg_sce_sdmemory): the
+    # page hands it to Open an encrypted save, which decrypts them first (until then: "no GTA VI story save")
+    images = sorted({encsave.canon_image(p[-1]) for p, i in members if not i.is_dir() and encsave.canon_image(p[-1])})
+    if images:
+        return {'kind': 'enc-zip', 'platform': 'ps5', 'platforms': ['ps5'], 'saves': [], 'why': 'platform_encrypted',
+                'images': images}
+    got['found'] = zip_found(members)
+    return got
+
+
+FOUND_NAMES = 12                                    # file names zip_found lists
+
+
+def zip_found(members):
+    """What a zip with no story save holds, for the page to say (1.57.0, minijar: "no story save files" said nothing
+    more): {'files': how many files (a Mac's __MACOSX/ left out), 'names': the first FOUND_NAMES of their own names}."""
+    files = ['/'.join(p) for p, i in members if not i.is_dir()]
+    names = []
+    for f in sorted(files, key=str.casefold):
+        n = f.rsplit('/', 1)[-1]
+        if n not in names:
+            names.append(n)
+    return {'files': len(files), 'names': names[:FOUND_NAMES]}
 
 
 def _u16str(b, at):
@@ -609,14 +728,14 @@ def _ps5_slots(z, members):
     for parts, info in members:
         if info.is_dir() or len(parts) < 2:
             continue
-        folder = next((p for p in reversed(parts[:-1]) if p.startswith('sdimg_')), None)
+        folder = next((p for p in reversed(parts[:-1]) if p.lower().startswith('sdimg_')), None)
         if folder is None:
             continue
-        fname = parts[-1]
-        backup = folder.startswith('sdimg_sce_bu')
-        if fname == 'memory.dat' or (STORY_RE.fullmatch(fname) and folder.endswith(fname)):
-            key = 'memory.dat' if fname == 'memory.dat' else fname
-        elif fname in ('chives.dat', 'param.sfo'):
+        fname, canon = parts[-1], _canon_save(parts[-1])
+        backup = folder.lower().startswith('sdimg_sce_bu')
+        if canon == 'memory.dat' or (canon and folder.upper().endswith(canon)):
+            key = canon
+        elif fname.lower() in ('chives.dat', 'param.sfo'):
             key = None
         else:
             continue
@@ -625,12 +744,13 @@ def _ps5_slots(z, members):
             slot['file'] = info
     # chives.dat and param.sfo next to each save file
     for parts, info in members:
-        if info.is_dir() or parts[-1] not in ('chives.dat', 'param.sfo'):
+        low = parts[-1].lower()
+        if info.is_dir() or low not in ('chives.dat', 'param.sfo'):
             continue
-        d = parts[:-2] if parts[-1] == 'param.sfo' and len(parts) > 2 and parts[-2] == 'sce_sys' else parts[:-1]
+        d = parts[:-2] if low == 'param.sfo' and len(parts) > 2 and parts[-2].lower() == 'sce_sys' else parts[:-1]
         for s in found.values():
             if s['dir'] == d:
-                s['chives' if parts[-1] == 'chives.dat' else 'sfo'] = info
+                s['chives' if low == 'chives.dat' else 'sfo'] = info
     out = {}
     for (key, backup), s in sorted(found.items(), key=lambda kv: (kv[0][0], kv[0][1])):
         if key not in out or (out[key]['backup'] and not backup):

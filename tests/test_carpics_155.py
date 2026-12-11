@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import unittest
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UI = ROOT / 'ui'
@@ -86,7 +87,7 @@ console.log(JSON.stringify({off: gaCarKey({model: '36f2d2cf'}), offPic: gaPic({m
 class Pictures(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        r = subprocess.run(['node', '-e', SRC + TEST], capture_output=True, text=True, timeout=60)
+        r = nodescript.run(['node', '-e', SRC + TEST], capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, r.stderr
         a, b = r.stdout.strip().split('\n')
         cls.out, cls.off = json.loads(a), json.loads(b)
@@ -171,7 +172,7 @@ class Wiring(unittest.TestCase):
 class Tools(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js is not installed')
     def test_render_tool_parses(self):
-        r = subprocess.run(['node', '--check', str(ROOT / 'tools/carpics/render.mjs')], capture_output=True, text=True, timeout=60)
+        r = subprocess.run(['node', '--check', str(ROOT / 'tools/carpics/render.mjs')], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         page = (ROOT / 'tools/carpics/render.html').read_text(encoding='utf-8')
         self.assertIn("import {readGarage, assemble} from '/ui/garage3d.js'", page)   # the Garage's own assembly
@@ -182,7 +183,7 @@ class Tools(unittest.TestCase):
         r = subprocess.run(['python3', '-I', str(ROOT / 'tools/carpics/recipes.py')], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         rec = json.loads(r.stdout)
-        self.assertEqual(len(rec), 54)
+        self.assertEqual(len(rec), 55)   # 1.57.0: the 2-Stroke Sanchez (pull request #222)
         self.assertTrue(all(re.fullmatch(r'[0-9a-f]{8}:[0-9a-f]{8}', k) and all(re.fullmatch(r'[0-9a-f]{8}', w) for w in v) for k, v in rec.items()))
         self.assertIn('d3be5f0c:9cf77514', rec)
 

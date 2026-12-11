@@ -79,10 +79,10 @@ WHAT apply() WRITES
              mr1_001_001, catalog byte 0 -> 15; A5: Lucia, garment_s01_watchcrowex_fr1_002_001). The garment depends
              on the watch and on the character and is known for 2 of the 34 x 2 cases, so no garment is added.
   magazinestyles (EXPERIMENTAL, choice['experimental'] has 'magazinestyles')  the 39 uniquelook keys: (save time, 5)
-             and the same two stats rows as watches. No magazine style was ever scanned in these saves: the timestamp
-             convention is taken from the watches, and the store unlock the game text promises ('Scan certain
-             magazines with WAiNK to unlock new styles at selected stores') is either derived from the entry or
-             stored somewhere not identified.
+             and the same two stats rows as watches, then the store unlocks of MAGAZINE STYLES below (1.57.0): every
+             group whose magazines are then all found gets its hairstyles or make-up looks unlocked in the unlock
+             lists. The magazine tattoos are not unlocked (which tattoos a magazine gives isn't known): logged as
+             tattoo_unlocks_not_written.
   flamingos  (EXPERIMENTAL) as in collectibles.py: (save time, 5), no stats row.
   extras     (EXPERIMENTAL) Ahol street art (save time, 5); gold doubloons and meteorites as the game writes a pickup
              (save time, 5, 1), with numcollected.collectibles and the Ahol map category of PICKUPS below.
@@ -213,6 +213,26 @@ WYMAN'S SHELLS (1.55.0, GitHub #166)
   (the sweep raised none). Not tested: whether the script counts the shells again once they are unmarked, or keeps the
   car complete somewhere else (dev_notes/wyman_chain.md).
 
+MAGAZINE STYLES (1.57.0; Discord, kzrentv, PS5, Save Garage 1.56.0: "discovered styles at 70/70, but the magazine
+styles don't show up in the salon, and scanning them again does nothing"; magstyleunlocks.py has the evidence)
+  A real scan writes the entry AND the style's item in the unlock lists (0 -> 15); the game doesn't work the unlock out
+  from the entry (every bulk-edited save with all 39 found still has the items locked). 1.56.0 wrote the entry only, so
+  the styles count as discovered, the salon doesn't sell them, and a scan can't give them any more.
+  The items are known per group, not per magazine: Jason's 7 hairstyles (hairstylemale), Lucia's 7 (hairstylefemale)
+  and her 8 make-up looks (makeup); the tattoos aren't (magstyleunlocks GROUPS_NOT_WRITTEN). So a group's items are
+  unlocked once all its magazines are found.
+  Unlock (experimental 'magstyleunlock', choice['repair'] 'magazine_styles_unlock'): the "Apply again" for a save
+  1.56.0 left half done; the magazinestyles pick does the same after marking. Only unlock-list states change.
+  Put back (experimental 'magstylesback', choice['repair'] 'magazine_styles_back', choice['magstyle_groups'] 'all' or
+  a list of MAGSTYLE_GROUPS names, default ['tattoo']): each magazine of those groups found with a timestamp shared by
+  SWEEP_MIN or more entries goes back to (0, 0), and numcollected.collectibles and totalprogressmade.styles go down by
+  as many (the two rows the pick raised, as the hideout watch repair does). Magazines scanned in play keep their own
+  time and stay; unlocked items stay unlocked. Then the player scans them again with WAiNK, and the game writes the
+  unlock itself: the way to the tattoos. Refused with 'magazinestyles' or 'magazine_styles_unlock' in the same edit
+  (bad_request: opposite edits), and for an unknown group (bad_request).
+  Not tested on a PS5: whether the salon and barbers then sell the styles, and whether a magazine put back is on the
+  map and scannable again.
+
 HIDEOUT WATCHES (1.55.0, issues #116 and #138, 'gang watches camp not counting')
   Eight hideouts hold one of the 34 luxury watches (HIDEOUT_WATCHES; 115 game-written saves, none breaks the pairing:
   the key is found exactly when the hideout's watch slot, gangs.py 0e3a164e under a watch label, is taken). Once the key
@@ -292,6 +312,15 @@ THE SCAN FAMILY AND THE MISSIONS (1.52.0; Discord, aliamin2006, Wockstar 1.50.0,
   not pinned (4 candidates in the one save inside that step), and where the script remembers a car as complete is not
   located, so there is still no repair. 1.55.0: the 15 shell keys are pinned from the game files and always left out,
   and an experimental undo is offered (WYMAN'S SHELLS).
+  1.56.0 (GitHub #240, Paoaoaoaoao): the two conditions are split per category (GATE_NEEDS, scan_gate). Wyman's
+  Classic Car Collection is Ultimate Edition content, so a Standard Edition save can never collect the five cars and
+  was wrongly held out of WAiNK and underwater forever. But every mission scan ever identified is a Wyman shell, and
+  1.55.0 pinned all 15 shells to the unnamed keys (never the 146 family) and always leaves them out of a write. So the
+  146 family ('scantargets': underwater + WAiNK) now waits for the story alone: once no story mission is left, nothing
+  waits on those scans. The unnamed keys ('unidentified', aliases playlists and flamingoplaylists) keep both the story
+  and the five Wyman cars, because the shells live among them and nothing shows the rest of that group is free of
+  mission scans. The Wyman-cars requirement on the 146 family had been an over-broad proxy from when the shells' home
+  was unknown; naming scantargets/waink/underwater on a story-complete save is now allowed, and 'everything' sweeps it.
 
 RISK: medium for the proven writes (watch items are not added; without card_items 'give' marked cards still spawn on
 the map, and picked up then they count as duplicates: Don't Touch My Deck stayed at 0 of 3 on a PS5, #121; the card
@@ -493,10 +522,13 @@ REASONS = {
     'scantargets': 'The 146 keys of the numbered family (prefix state 73eb3813) hold the 33 underwater discoveries and the '
                    'WAiNK locations; nothing in a save says which numbers are which, so every one of them is marked found '
                    '(the 100% saves have all 146) and both lines are set to 100. In two 100% saves all 146 were written '
-                   'by a bulk edit and the game kept them; no 146-key scan was ever played in the saves here. Their '
-                   'map category is probably 0xa452f0bf (discovery.py, unknown), which is left alone. The family also '
-                   'holds scans missions wait for (the wrecks of Wyman\'s Classic Car Collection), so it is only '
-                   'written once the story is complete and all five Wyman cars are collected. Experimental.',
+                   'by a bulk edit and the game kept them; no 146-key scan was ever played in the saves here. The game '
+                   'records each scan on the map as it is played, and that per-location state is probably 0xa452f0bf '
+                   '(discovery.py, unconfirmed), which is left alone (not guessed): so a swept save keeps the completion '
+                   'count but individual targets (e.g. Peewees billboards, Vice Beach utility markings) can still show '
+                   'unscanned on the in-game map and cannot be rescanned once that activity is over (GitHub #242). This '
+                   'family waits only for the story to be complete (GitHub #240; the five Wyman cars gate the unnamed '
+                   'keys, not this family, since the shells it watches are among the unnamed keys). Experimental.',
     'unidentified': 'The 97 unique keys no group names (the 5 playlist posters, 6 of Jason\'s styles and some magazines, '
                     'books and comics are among them). Every one is found in both 100% saves. The 15 shells of Wyman\'s '
                     'Classic Car Collection are never marked (WYMAN\'S SHELLS). Experimental.',
@@ -572,18 +604,31 @@ def _line(st, key):
 
 
 GATED = ('scantargets', 'unidentified')     # the categories scan_gate holds back
+# What each gated category waits for before a sweep is allowed (GitHub #240, Paoaoaoaoao, 1.56.0). The only mission
+# scans ever identified are the 15 Wyman shells, and the game files pin every one of them to the unnamed unique keys
+# (WYMAN'S SHELLS), never to the 146 scan family; the shells are also always left out of a write. So the 146 family
+# (underwater discoveries + WAiNK locations) is held by the story alone: once no story mission is left, nothing waits
+# on those scans. Requiring the five Wyman cars there was an over-broad proxy from when the shells' home was unknown,
+# and it can never be met on a Standard Edition save (Wyman's Classic Car Collection is Ultimate Edition content), so
+# it wrongly blocked WAiNK and underwater for Standard Edition players. The unnamed keys ('unidentified') keep both
+# conditions: the shells live among them, and nothing shows the rest of that group is free of mission scans.
+GATE_NEEDS = {'scantargets': ('story',), 'unidentified': ('story', 'wyman')}
 
 
-def scan_gate(tabs, st):
-    """Whether the 146-key scan family may be swept (THE SCAN FAMILY AND THE MISSIONS): {'open', 'waitingFor' (subset
-    of ['story', 'wyman']), 'storyPercent', 'wymanCars': {car: collected}}."""
+def scan_gate(tabs, st, category='scantargets'):
+    """Whether a gated category may be swept (THE SCAN FAMILY AND THE MISSIONS): {'open', 'waitingFor' (subset of the
+    category's GATE_NEEDS, within ['story', 'wyman']), 'storyPercent', 'wymanCars': {car: collected}, 'category'}.
+    The 146 scan family ('scantargets': underwater + WAiNK) waits for the story alone; the unnamed keys
+    ('unidentified') also wait for the five Wyman cars (GitHub #240)."""
     cars = {}
     for c, k in WYMAN.items():
         ps = tabs['U']['pos'].get(k & M32)
         cars[c] = bool(ps) and _entry(tabs, 'U', ps[0])[1] in (DONE, RETURNED)
     story = st.value(TP, 'story')
-    waiting = ([] if story is not None and story >= 99.999 else ['story']) + ([] if all(cars.values()) else ['wyman'])
-    return {'open': not waiting, 'waitingFor': waiting, 'storyPercent': story, 'wymanCars': cars}
+    needs = GATE_NEEDS[category]
+    waiting = (['story'] if 'story' in needs and not (story is not None and story >= 99.999) else []) \
+        + (['wyman'] if 'wyman' in needs and not all(cars.values()) else [])
+    return {'open': not waiting, 'waitingFor': waiting, 'storyPercent': story, 'wymanCars': cars, 'category': category}
 
 
 def _stamps(tabs):
@@ -643,6 +688,37 @@ def _hideout_watches(tabs, st, stamps):
 def _held_out_watches(tabs, st):
     """Watch names the watches pick leaves out: a hideout's watch whose slot the hideout hasn't had taken."""
     return {h['watch'] for h in _hideout_watches(tabs, st, {}) if not h['taken']}
+
+
+def _magstyle_keys(group):
+    return [v for n, v in MAGSTYLES.items() if n[:-3] == group]
+
+
+def _magstyle_complete(tabs, edits=None):
+    """{group: every magazine of it found (5 or 7)}, counting the edits queued (MAGAZINE STYLES)."""
+    return {g: _all_found(tabs, edits or {}, 'U', _magstyle_keys(g)) for g, _, _ in MAGSTYLE_GROUPS}
+
+
+def _magstyle_swept(tabs, stamps):
+    """{group: [names of its magazines found with a bulk edit's shared timestamp]}."""
+    return {g: [n for n, v in MAGSTYLES.items() if n[:-3] == g and _swept(tabs, 'U', v, stamps)] for g, _, _ in MAGSTYLE_GROUPS}
+
+
+def _magstyle_read(s, tabs, stamps):
+    """The store unlocks and the put-back offer of MAGAZINE STYLES, for read()."""
+    import magstyleunlocks as MU
+    complete = _magstyle_complete(tabs)
+    swept = _magstyle_swept(tabs, stamps)
+    try:
+        groups = MU.status(s, complete)
+        problem = None
+    except fl.FeatureError as e:
+        groups, problem = {}, str(e)
+    unlockable = [g for g, x in groups.items() if x['complete'] and x['locked']]
+    return {'groups': groups, 'problem': problem, 'notWritten': list(MU.GROUPS_NOT_WRITTEN),
+            'unlockable': unlockable, 'toUnlock': sum(len(groups[g]['locked']) for g in unlockable),
+            'swept': {g: v for g, v in swept.items() if v}, 'sweptCount': sum(len(v) for v in swept.values()),
+            'experimental': True}
 
 
 def _card_flags(tabs, edits=None):
@@ -904,20 +980,24 @@ def read(b):
          'gameTotal': 34, 'needs': "choice['watch_items'] = 'skip' (watch garments are not added to the wardrobe)",
          'hideouts': hideouts, 'hideoutHeld': sum(1 for h in hideouts if not h['taken'] and not h['found'])})
     fs = _found(tabs, U, MAGSTYLES.values())
+    mag_store = _magstyle_read(s, tabs, stamps)
     cat('magazinestyles', 'DISCOVERED STYLES (magazine styles)', len(MAGSTYLES), fs, _line(st, 'styles'),
         {'groups': {g: _found(tabs, U, [v for n, v in MAGSTYLES.items() if n[:-3] == g])[0] for g, _, _ in MAGSTYLE_GROUPS},
-         'gameTotal': 45, 'unidentified': 6, 'stylesLineNeeded': 70, 'stylesIdentified': len(WATCHES) + len(MAGSTYLES)})
+         'gameTotal': 45, 'unidentified': 6, 'stylesLineNeeded': 70, 'stylesIdentified': len(WATCHES) + len(MAGSTYLES),
+         'storeUnlocks': mag_store})
     cat('flamingos', 'COCAINE FLAMINGOS DESTROYED', len(FLAMINGOS), _found(tabs, U, FLAMINGOS.values()),
         {'label': 'COCAINE FLAMINGOS DESTROYED', 'of': 100, 'percentRowCandidates': _unnamed_pct(st)},
         {'names': 'pinkflamingoslocation<NNN><a-d>', 'needed': 100, 'items': _flamingo_items(tabs)})
-    gate = scan_gate(tabs, st)
-    held = {'scanGate': gate, 'blocked': None if gate['open'] else 'mission_scans'}
+    gate_scan = scan_gate(tabs, st, 'scantargets')
+    held_scan = {'scanGate': gate_scan, 'blocked': None if gate_scan['open'] else 'mission_scans'}
     cat('scantargets', 'UNDERWATER DISCOVERIES + WAiNK LOCATIONS (the 146-key family)', len(SCAN146), _found(tabs, U, SCAN146), _line(st, 'waink'),
-        dict(held, underwaterLine=_line(st, 'underwater'), needs='both lines are set to 100 when all 146 are found'))
+        dict(held_scan, underwaterLine=_line(st, 'underwater'), needs='both lines are set to 100 when all 146 are found'))
     unk_keys = [k for k in tabs[U]['pos'] if k not in _known_sets()[0]]
+    gate_unid = scan_gate(tabs, st, 'unidentified')
+    held_unid = {'scanGate': gate_unid, 'blocked': None if gate_unid['open'] else 'mission_scans'}
     cat('unidentified', 'UNIDENTIFIED COLLECTIBLES (97 unnamed unique keys, the playlist posters among them)', len(unk_keys),
         _found(tabs, U, unk_keys), {'label': 'UNIQUE PLAYLISTS COMPLETED', 'of': 2, 'percentRowCandidates': _unnamed_pct(st)},
-        dict(held, wymanShells={c: _found(tabs, U, ks)[0] for c, ks in WYMAN_SHELLS.items()},
+        dict(held_unid, wymanShells={c: _found(tabs, U, ks)[0] for c, ks in WYMAN_SHELLS.items()},
              wymanShellsLeftOut=len(WYMAN_SHELLS_ALL)))
     ex_u, ex_i = list(AHOL), list(GOLD_DOUBLOONS) + list(INF303)
     fx_u, fx_i = _found(tabs, U, ex_u), _found(tabs, I, ex_i)
@@ -926,11 +1006,11 @@ def read(b):
         {'ahol': fx_u[0], 'goldDoubloons': _found(tabs, I, GOLD_DOUBLOONS)[0],
          'meteorites': _found(tabs, I, list(dict.fromkeys(METEORITES)))[0], 'aholMap': _ahol_map(s)})
     cat('underwater', 'UNDERWATER DISCOVERIES FOUND', 33, _found(tabs, U, UNDERWATER_KNOWN), _line(st, 'underwater'),
-        dict(held, identified=len(UNDERWATER_KNOWN), family146Found=_found(tabs, U, SCAN146)[0]))
-    cat('waink', 'WAiNK LOCATIONS SCANNED', 108, (0, 0, 0), _line(st, 'waink'), dict(held, identified=0, needed=100))
+        dict(held_scan, identified=len(UNDERWATER_KNOWN), family146Found=_found(tabs, U, SCAN146)[0]))
+    cat('waink', 'WAiNK LOCATIONS SCANNED', 108, (0, 0, 0), _line(st, 'waink'), dict(held_scan, identified=0, needed=100))
     cat('playlists', 'UNIQUE PLAYLISTS COMPLETED', 5, (0, 0, 0),
         {'label': 'UNIQUE PLAYLISTS COMPLETED', 'of': 2, 'percentRowCandidates': _unnamed_pct(st)},
-        dict(held, identified=0, posters={'The Sniper of La Perle': 4, 'The Vault Radio': 1}))
+        dict(held_unid, identified=0, posters={'The Sniper of La Perle': 4, 'The Vault Radio': 1}))
     dbl = [_entry(tabs, I, tabs[I]['pos'][k][0]) for k in DOUBLOONS_OCIO]
     tre = [_entry(tabs, U, tabs[U]['pos'][k][0]) for k in KENTON_TREASURES if k in tabs[U]['pos']]
     kl, sets = _line(st, 'kenton'), st.value(*KENTON_SETS)
@@ -965,7 +1045,9 @@ def read(b):
                'cardsBack': None if back_read is None else {'ready': back_read['ready'], 'experimental': True},
                'wymanShells': {'swept': [x['key'] for x in shells if x['swept']], 'experimental': True},
                'hideoutWatches': {'stuck': [{'owner': h['owner'], 'name': h['name'], 'watch': h['watch']}
-                                            for h in hideouts if h['swept'] and not h['taken']], 'experimental': True}}
+                                            for h in hideouts if h['swept'] and not h['taken']], 'experimental': True},
+               'magazineStyles': {'unlockable': mag_store['unlockable'], 'toUnlock': mag_store['toUnlock'],
+                                  'swept': mag_store['swept'], 'problem': mag_store['problem'], 'experimental': True}}
     known_u, known_i = _known_sets()
     unk_u = [k for k in tabs[U]['pos'] if k not in known_u]
     unk_i = [k for k in tabs[I]['pos'] if k not in known_i]
@@ -1112,9 +1194,10 @@ def _all_found(tabs, edits, name, keys):
     return True
 
 
-REPAIRS = ('card_items', 'wyman_shells', 'hideout_watches', 'cards_back')
+REPAIRS = ('card_items', 'wyman_shells', 'hideout_watches', 'cards_back', 'magazine_styles_unlock', 'magazine_styles_back')
 REPAIR_EXP = {'wyman_shells': 'wymanshells', 'hideout_watches': 'hideoutwatches',     # repairs only offered as experiments
-              'cards_back': 'cardsback'}
+              'cards_back': 'cardsback', 'magazine_styles_unlock': 'magstyleunlock', 'magazine_styles_back': 'magstylesback'}
+MAGSTYLE_BACK_DEFAULT = ['tattoo']                # the group whose store unlock only the game's own scan writes
 
 
 def _reset(tabs, name, i, edits):
@@ -1148,9 +1231,11 @@ def apply(b, choice=None):
                'card_character': 'lucia' | 'jason',     whose pocket ('give' and the card_items repair)
                'cards': 'all' | [name | hex, ...] | 'sets_but_one'   the last: CARD SETS (experimental 'cardsets', 'give')
                'watch_items': 'skip',                   required for watches (no watch garments are added)
-               'repair': ['card_items' | 'wyman_shells' | 'hideout_watches' | 'cards_back', ...]   (the last three
-                                                          experimental: 'wymanshells', 'hideoutwatches', 'cardsback')
+               'repair': ['card_items' | 'wyman_shells' | 'hideout_watches' | 'cards_back' | 'magazine_styles_unlock'
+                          | 'magazine_styles_back', ...]   (all but card_items experimental: 'wymanshells',
+                                                          'hideoutwatches', 'cardsback', 'magstyleunlock', 'magstylesback')
                'card_sets': 'all' | [team, ...],        with 'cards_back': the sets whose player goes back (CARDS BACK)
+               'magstyle_groups': 'all' | [group, ...], with 'magazine_styles_back' (MAGAZINE STYLES; default tattoo)
                'experimental': ['bookswaps', 'magazinestyles', 'flamingos', ...],   required for those
                '<category>': 'all' | [name | hex, ...]} -> (new bytes, log).
     Refused categories raise their code (see REASONS)."""
@@ -1196,6 +1281,19 @@ def apply(b, choice=None):
             if any(x not in CARD_TEAMS for x in back_sets):
                 raise fl.FeatureError('unknown_card_set')
             back_sets = list(dict.fromkeys(back_sets))
+    mag_back = None
+    if 'magazine_styles_back' in repairs:         # MAGAZINE STYLES: marking or unlocking them and putting them back are opposite edits
+        if 'magazinestyles' in cats or 'magazine_styles_unlock' in repairs:
+            raise fl.FeatureError('bad_request')
+        mag_back = choice.get('magstyle_groups', MAGSTYLE_BACK_DEFAULT)
+        names = [g for g, _, _ in MAGSTYLE_GROUPS]
+        if mag_back == 'all':
+            mag_back = names
+        if isinstance(mag_back, str) or not isinstance(mag_back, (list, tuple)) or not mag_back:
+            raise fl.FeatureError('bad_request')
+        if any(g not in names for g in mag_back):
+            raise fl.FeatureError('bad_request')
+        mag_back = [g for g in names if g in mag_back]
 
     s = fl.Save(b)
     t = s.text(SEC)
@@ -1208,7 +1306,7 @@ def apply(b, choice=None):
     for held_cat in GATED:
         if held_cat not in cats:
             continue
-        gate = scan_gate(tabs, st)
+        gate = scan_gate(tabs, st, held_cat)
         if gate['open']:
             continue
         if any(held_cat in ALIASES.get(x, (x,)) for x in names):
@@ -1263,6 +1361,16 @@ def apply(b, choice=None):
         unmarked['styles'] = unmarked['collectibles'] = len(fixed)
         log.append({'what': 'hideout_watches_reset', 'experimental': True,
                     'hideouts': [{'owner': h['owner'], 'name': h['name'], 'watch': h['watch']} for h in fixed]})
+    if mag_back is not None:                      # MAGAZINE STYLES: bulk-marked magazines back to not scanned
+        swept = _magstyle_swept(tabs, stamps)
+        back = [n for g in mag_back for n in swept[g]]
+        for n in back:
+            _reset(tabs, 'U', tabs['U']['pos'][MAGSTYLES[n]][0], edits)
+        unmarked['styles'] += len(back)
+        unmarked['collectibles'] += len(back)
+        log.append({'what': 'magazine_styles_back', 'experimental': True, 'groups': mag_back, 'reset': back,
+                    'kept': [n for g in mag_back for n in sorted(MAGSTYLES) if n[:-3] == g and n not in back
+                             and _found(tabs, 'U', [MAGSTYLES[n]])[0]]})
 
     back_log, back_items, back_cards = None, [], 0
     if back_sets is not None:                     # CARDS BACK: one player per set back to never found
@@ -1338,8 +1446,16 @@ def apply(b, choice=None):
         st.set(TP, 'soldsportscards', fl.pct32(15, 15), 'Collectible card sets, part of 100% completion')     # all found already
     if marked.get('watches'):
         log.append({'what': 'watch_items_not_added', 'watches': marked['watches']})
-    if marked.get('magazinestyles'):
-        log.append({'what': 'store_unlocks_not_verified', 'styles': marked['magazinestyles']})
+    unlock_groups = []
+    if 'magazinestyles' in cats or 'magazine_styles_unlock' in repairs:     # MAGAZINE STYLES: the store unlocks
+        import magstyleunlocks
+        done = _magstyle_complete(tabs, edits)
+        unlock_groups = [g for g in magstyleunlocks.GROUP_ITEMS if done[g]]
+        waiting = [g for g in magstyleunlocks.GROUP_ITEMS if not done[g]]
+        if waiting and 'magazinestyles' in cats:
+            log.append({'what': 'magazine_styles_unlock_waiting', 'experimental': True, 'groups': waiting})
+        if 'magazinestyles' in cats and any(n[:-3] == 'tattoo' for n, _ in sels['magazinestyles']):
+            log.append({'what': 'tattoo_unlocks_not_written', 'experimental': True})
     if marked.get('flamingos') is not None:
         log.append({'what': 'flamingo_percent_not_written', 'note': 'percentage rows 66d7b9dd/69ed6abb not identified'})
 
@@ -1384,6 +1500,18 @@ def apply(b, choice=None):
             and discovery.writable_collectible(discovery.collectible_state(out, AHOL_MAP), AHOL_MAP):
         out, mlog = discovery.complete_collectible(out, [AHOL_MAP])
         log += mlog
+    if unlock_groups:                            # MAGAZINE STYLES: on the save as written above (tables and stats)
+        import magstyleunlocks
+        try:
+            out, ulog = magstyleunlocks.unlock(out, unlock_groups)
+        except fl.FeatureError as e:
+            # the pick alone keeps its entries when the lists can't take the unlock (as weaponunlocks.after_edit);
+            # the repair, which writes nothing else, is refused
+            if 'magazine_styles_unlock' in repairs or str(e) != 'unlock_layout':
+                raise
+            ulog = [{'what': 'magazine_styles_unlock_skipped', 'experimental': True, 'code': str(e),
+                     'groups': unlock_groups}] if out != b else []       # nothing else written: nothing to say
+        log += ulog
     if back_items:                               # CARDS BACK: the cards' pocket rows out, then none may be left
         import items
         out, gone_rows = items.drop_pocket_rows(out, back_items)

@@ -1,0 +1,63 @@
+# Tells the maintainer when upstream Save Garage releases something newer
+# than Wockstar, by opening (or updating) ONE issue in this fork. That is
+# all it does: no merge, no build, no publish, no keys, and nothing an
+# installed Wockstar ever sees -- installed builds update only from this
+# fork's signed releases (engine/updater.py). Merging upstream and cutting
+# a Wockstar release stay human decisions.
+name: Upstream Save Garage release check
+
+permissions:
+  contents: read
+  issues: write
+
+on:
+  schedule:
+    - cron: '17 15 * * 1'   # Mondays; a nudge, not a pager
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Wockstar source
+        uses: actions/checkout@v4
+
+      - name: Compare upstream latest with our VERSION, open or update one issue
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json, re, subprocess, urllib.request
+          from pathlib import Path
+          ours = re.search(r"^VERSION = '([^']+)'", Path("engine/app.py").read_text(), re.M).group(1)
+          req = urllib.request.Request(
+              "https://api.github.com/repos/NotHGM/save-garage/releases/latest",
+              headers={"Accept": "application/vnd.github+json",
+                       "User-Agent": "Wockstar-upstream-check (+https://github.com/Him200202/save-garage)"})
+          with urllib.request.urlopen(req, timeout=30) as r:
+              rel = json.load(r)
+          tag = rel.get("tag_name") or ""
+          theirs = tag[1:] if tag.startswith("v") else tag
+          parse = lambda v: tuple(map(int, v.split("."))) if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v or "") else None
+          if parse(theirs) is None or parse(ours) is None or parse(theirs) <= parse(ours):
+              print(f"upstream latest is {tag or '?'}, Wockstar is {ours}: nothing to do")
+              raise SystemExit(0)
+          title = f"Upstream Save Garage v{theirs} is out"
+          body = (f"Upstream Save Garage released **v{theirs}** "
+                  f"({rel.get('html_url') or 'https://github.com/NotHGM/save-garage/releases'}); "
+                  f"Wockstar is on **{ours}**.\n\n"
+                  "Nothing was merged, built or published. To ship it: merge upstream into the "
+                  "Wockstar tree, keep the reskin and the fixed shell + pinned 1.55.0, run the "
+                  "tests, then tag the release so the Windows workflow builds, gates and signs "
+                  "it. Installed builds then update themselves from this fork only.")
+          found = subprocess.run(
+              ["gh", "issue", "list", "--state", "open", "--search", f'"{title}" in:title',
+               "--json", "number,title", "--limit", "20"],
+              capture_output=True, text=True, check=True)
+          same = [i for i in json.loads(found.stdout or "[]") if i.get("title") == title]
+          if same:
+              subprocess.run(["gh", "issue", "edit", str(same[0]["number"]), "--body", body], check=True)
+              print(f"updated issue #{same[0]['number']}: {title}")
+          else:
+              subprocess.run(["gh", "issue", "create", "--title", title, "--body", body], check=True)
+              print(f"opened: {title}")

@@ -68,7 +68,8 @@ class Classify(unittest.TestCase):
                 ('Native request failed: 0x80131509 / HttpSend / System.Net.WebException / The operation has timed out (at ListContainers)', 'xbox_cloud_timeout'),
                 ('Native request failed: 0x80072EE7 / HttpSend / HttpRequestException / x', 'xbox_network'),
                 ('Native request failed: 0x80131509 / HttpSend / System.Net.WebException / The remote name could not be resolved: titlestorage.xboxlive.com', 'xbox_network'),
-                ('Native request failed: 0x80004005 / HttpSend / System.Net.Sockets.SocketException / An existing connection was forcibly closed by the remote host', 'xbox_network'),
+                # 1.57.0: connected, then broken off, is its own card (not "can't reach")
+                ('Native request failed: 0x80004005 / HttpSend / System.Net.Sockets.SocketException / An existing connection was forcibly closed by the remote host', 'xbox_connection_dropped'),
                 # the Xbox app's own sign-in timing out is still a sign-in problem
                 ('Native request failed: 0x80131501 / GetNativeCredentials / RuntimeException / Native authentication timed out', 'xbox_signin_expired'),
                 ('UploadBlocks: network failure (TimeoutError, timed out)', 'xbox_cloud_timeout'),
@@ -97,17 +98,21 @@ class TransportSaysWhich(unittest.TestCase):
     def failing(self, exc):
         def direct(*a):
             raise exc
-        return Transport(None, direct=direct)
+        t = Transport(None, direct=direct)
+        t.sleep = lambda s: None
+        return t
 
     def test_upload_address_failures(self):
-        for exc, kind, code in ((socket.timeout('timed out'), 'TimeoutError, timed out', 'xbox_cloud_timeout'),
-                                (urllib.error.URLError(TimeoutError('timed out')), 'URLError/TimeoutError, timed out', 'xbox_cloud_timeout'),
-                                (urllib.error.URLError('timed out'), 'URLError, timed out', 'xbox_cloud_timeout'),
-                                (urllib.error.URLError(socket.gaierror(11001, 'getaddrinfo failed')), 'URLError/gaierror', 'xbox_network'),
-                                (ConnectionResetError(10054, 'reset'), 'ConnectionResetError', 'xbox_network')):
+        # 1.57.0: the message says what happened and how many tries; one that couldn't connect was tried again
+        for exc, kind, code, tries in ((socket.timeout('timed out'), 'TimeoutError, timed out', 'xbox_cloud_timeout', 1),
+                                       (urllib.error.URLError(TimeoutError('timed out')), 'URLError/TimeoutError, timed out', 'xbox_cloud_timeout', 1),
+                                       (urllib.error.URLError('timed out'), 'URLError, timed out', 'xbox_cloud_timeout', 1),
+                                       (urllib.error.URLError(socket.gaierror(11001, 'getaddrinfo failed')), 'URLError/gaierror, errno 11001', 'xbox_network', 3),
+                                       (ConnectionResetError(10054, 'reset'), 'ConnectionResetError, errno 10054', 'xbox_connection_dropped', 1)):
             with self.assertRaises(ToolError) as e:
                 self.failing(exc).request('PUT', BLOB, stage='UploadBlocks', data=b'x', expected=(201,))
-            self.assertEqual(str(e.exception), 'UploadBlocks: network failure (' + kind + ')')
+            self.assertTrue(str(e.exception).startswith('UploadBlocks: '), str(e.exception))
+            self.assertIn('(' + kind + '); %d tr' % tries, str(e.exception))
             self.assertEqual(errors.classify(e.exception)[0], code, kind)
             self.assertNotIn('getaddrinfo', str(e.exception))                # the message itself stays out
 
@@ -115,7 +120,7 @@ class TransportSaysWhich(unittest.TestCase):
         t = Transport(FakeBroker('Native request failed: 0x8013153B / HttpSend / System.Threading.Tasks.TaskCanceledException / A task was canceled.'))
         with self.assertRaises(ToolError) as e:
             t.request('PUT', STORE, stage='AcquireLock', expected=(200,))
-        self.assertTrue(str(e.exception).endswith('(at AcquireLock)'))
+        self.assertTrue(str(e.exception).startswith('AcquireLock: no answer from Xbox cloud storage in time'))
         self.assertEqual(errors.classify(e.exception)[0], 'xbox_cloud_timeout')
         t = Transport(FakeBroker('Native broker disconnected; inspect the upload journal before retrying'))
         with self.assertRaises(ToolError) as e:
@@ -142,6 +147,12 @@ class LockedCloud(TX.MemoryStorage):
 
 class ASendWhileTheGameRuns(S.Base):
     storage = LockedCloud
+
+    def setUp(self):
+        super().setUp()
+        # 1.57.0: a send waits for the lock between tries (uploads.take_lock); no real waiting here
+        self.patches.append(patch.object(app, 'pause', lambda seconds: False))
+        self.patches[-1].start()
 
     def test_locked_then_sent_without_a_new_download(self):
         slot, save = self.open()
@@ -196,7 +207,8 @@ class Cards(unittest.TestCase):
         self.assertEqual(locked['tone'], 'warn')
         self.assertEqual(locked['steps'][0], 'Nothing was sent, and no save was changed.')   # met at AcquireLock
         self.assertIn('Close GTA VI on your Xbox (and any PC running it).', json.dumps(locked['steps']))
-        self.assertIn('Wait a minute.', locked['steps'])
+        # 1.57.0: the ways out of a lock that stays (start the game once, another slot, wait)
+        self.assertIn('Or wait 10 minutes, then send again.', locked['steps'])
         self.assertEqual(locked['fix'], {'xboxAct': 'upload', 'label': 'Try again'})
         self.assertNotIn('Download', json.dumps(locked['steps']))       # nothing to download again
         self.assertIn('breakLock', locked['raw'])                        # the service's words, under Show details
@@ -220,7 +232,8 @@ class Cards(unittest.TestCase):
         self.assertIn('[data-xbox-action]', xb)
         table = dict(PC.re.findall(r"\n\s*(xbox_[a-z_]+):'([^']*)'", xb[xb.index('const errors={'):]))
         self.assertEqual(table['xbox_cloud_locked'], 'Another device is using this save right now. Close GTA VI on your '
-                         'Xbox (and any PC running it), wait a minute, then send again.')
+                         'Xbox (and any PC running it). If it stays locked, start GTA VI once on the Xbox and quit it '
+                         'properly, send to another slot, or wait 10 minutes, then send again.')
 
 
 if __name__ == '__main__':

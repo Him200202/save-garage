@@ -27,7 +27,8 @@ WHAT IS EDITABLE, AND WHAT COUNTS AS EVIDENCE
     backups, research_scratch/leonida, timestamps, ps5test-145) none of the 1,431 records (outfit and game slots, 6,204
     kits) and none of the 34 bundled outfits has two garments at one slot, and on a PS5 two lower-body pieces in one
     saved outfit hid it. A garment's slot is its wardrobe row's in this save, else the catalogue's; costume pieces with
-    neither are not compared.
+    neither are not compared. One exception (1.57.0, TIGHTS UNDER UNDERWEAR below): Lucia's fishnet tights with one
+    pair of briefs, bikini bottoms or a thong, which the game draws on two layers.
   * A garment's StateName must be one this garment has somewhere in that evidence; a garment never seen worn gets
     equip.state_for's answer (BASE only where every garment seen at its slot is BASE), or the one state the other colours
     of its model have in that evidence (family_state, 1.51.0), or a state the game's own outfit definitions give it
@@ -93,6 +94,14 @@ UNOWNED: A PIECE THE CHARACTER DOESN'T OWN AND CAN'T BE GIVEN (1.51.0, experimen
   refusals), not_compatible, bad_state and slot_clash are checked as before. Not tested on a PS5: such an outfit is a
   part of a game outfit, which no PS5 has shown yet.
 
+  PIECES ONLY AN OWNER CAN WEAR (1.57.0, outfits.py): a garment of the game's item database that Wockstar can't
+  give (outfits.owned_only: the shop's Body Armor vest and its colours) gets no pass from a whole outfit while the
+  character doesn't own it, so it is 'unowned_garment' (or 'unwritten_garment' with the slot's allowUnwritten): Lucia's
+  Cartel Heist with her vest, which she hadn't bought, never showed. A bundled or story outfit without such pieces
+  counts as whole too (the record Saved outfits writes then), and a slot that already holds the piece keeps it.
+  1.57.0: the Wardrobe offers the vest's other colours and the chest guards one at a time (items.OWNER_ONLY); an outfit
+  holding one still doesn't add it (ownable, WHAT IT CHANGES), so it is the player's choice in the Wardrobe first.
+
 LAYERS: TWO PIECES IN THE BOTTOMS AREA (1.53.1, the page's picker only; nothing above changes)
   The page's 3D picker files every lower-body garment under one body part ('bottom'), so picking a skirt took the
   fishnets off, though the engine never refused the pair (pxrpxo, PS5, 1.53.0: a skirt added by code over fishnets was
@@ -104,9 +113,28 @@ LAYERS: TWO PIECES IN THE BOTTOMS AREA (1.53.1, the page's picker only; nothing 
   the Cooties romper over the fishnets 5d61ba5b (a game outfit, seen on a PS5), cargo and tube skirts, a mini dress,
   cargo and track trousers and cargo shorts over briefs, thongs and bikini bottoms; and sports socks under shorts,
   leggings, jeans, cargo, dress and track trousers. None of those records has two lower_layer_02 pieces (a skirt over
-  leggings) or two undergarments_lower pieces (fishnets with a thong). LAYERS is those slot pairs, sent to the page as
+  leggings) or two undergarments_lower pieces (fishnets with a thong; 1.57.0 allows that pair, TIGHTS UNDER UNDERWEAR
+  below). LAYERS is those slot pairs, sent to the page as
   'layers'; the page keeps both pieces of such a pair and still replaces a piece at the same slot. check() is
   unchanged: it already accepts such a pair (two slots).
+
+TIGHTS UNDER UNDERWEAR (1.57.0, check() and the page's picker)
+  Players on Discord (comeoutside, vxnv) couldn't save Lucia in a bikini or underwear with her Fishnet Tights 5d61ba5b
+  (slot_clash), though another player wears that in the game. Both sit at slotid_wardrobe_undergarments_lower, but the
+  game draws them on two layers: tights (basebottomstights) on layer 9583343f, briefs, bikini bottoms, G-strings, tangas
+  and thongs (undies*) on 397a7c2f, the layer of every such piece in Lucia's own game outfits (SixNG ped-look of the
+  owner's game files, Dec 2026). And the game's own outfits for other characters on Lucia's body
+  (fr1) wear the two together: Vicki's beach look (cs_vicki 81c6e6d6, 5b7e9a46) fishnet stockings 18b3299a over swim
+  bottoms 54451fcd, Annabelle's (cs_annabelle da6916ad) stockings 87cbd03d with the VCIA Takedown swim briefs e6756d72,
+  one of Lucia's own catalogue pieces, and stockings with a G-string (cs_annabelle 918b04f2, bed35f82; cs_baelux 184a4384,
+  a77ee42f). The model of Lucia's fishnets (basebottomstights_fr1_002) is on that same layer 9583343f in Baelux's and Jada
+  Watts's outfits. None of the owner's saves and backups (70 files, 2,726 records with garments, Dec 2026) has the pair:
+  no record there has two pieces at one slot. So two pieces at undergarments_lower are no clash when one is in TIGHTS
+  and the other in UNDIES (Lucia's catalogue pieces of those models); anything else there stays a slot_clash: two
+  undies, two tights, and leggings (basebottomssports, drawn on the trousers' layers) with either, which no game outfit
+  wears. Jason's basebottomstights leggings aren't in TIGHTS: no game outfit on his body (mr1) shows the layering. Sent to
+  the page as 'pieceLayers' ([TIGHTS, UNDIES]), so the picker keeps the tights when underwear is put on (and the other
+  way round). Not tested on a PS5 through Wockstar.
 
 TRY ON: OTHER CHARACTERS' PIECES (1.53.1, experimental, not tested on a PS5)
   items.TRY_ON lists pieces of other characters' clothes the page's picker offers to try on (the Costume Bondage suit
@@ -115,12 +143,21 @@ TRY ON: OTHER CHARACTERS' PIECES (1.53.1, experimental, not tested on a PS5)
   as 'unwritten_garment', as any piece added by code; nothing else about them is relaxed. On the other character they are
   'not_compatible' (never written): the model is made for the other body. 1.54.0: 76 more, Jason's and Lucia's
   (tryonpieces.py: the Mascot costume's other colours and heads, animal masks, a mermaid tail, uniforms), the same way.
+  1.57.0 (OTHER BODY): a costume piece that is in no catalogue and no try-on list and that only the other character's
+  game outfits hold (outfitdata: the Mascot outfit's suit 6df7e091 and head b6f2da7a are only in Jason's, as their
+  models are made for his body) is 'not_compatible' on the other character too, the outfit's allowUnwritten or not, unless this save
+  shows the game writing it for that character (a piece a PS5 showed hiding an outfit stays 'hides_outfit'). Before, allowUnwritten let Jason's Mascot suit into Lucia's outfit
+  (Discord asked for the suit on Lucia: the game has no Lucia model of it, tryonpieces NO MASCOT COSTUME FOR LUCIA). No
+  game outfit, ready-made or costume look holds a piece of the other body.
   1.55.0: masks (tryonpieces.py MASKS): other characters' ski masks, neck gaiters, diving masks and tactical masks, and
   the 27 masks the owner's PS5 dropped from the wardrobe after a load (tryonpieces.DROPPED_OK, garmentdrops.DROPPED).
   That test wore them as owned wardrobe rows, where masks come off anyway; the owner has since found masks stay on
   when the outfit is worn from the car trunk. So these 27, and only these, are written with the slot's allowUnwritten
   as 'unwritten_garment' instead of refused as 'garment_dropped'; every other dropped garment stays refused. Not
   tested inside an outfit on a PS5. The page says how to wear any outfit with a mask (outfits.mask_ids, MASK TIP).
+  NOT SHOWN (1.57.0, GitHub #297): a try-on piece a player's console never showed on the character (tryonpieces.NO_SHOW:
+  the orange Mascot suit 408405aa and its colour 7 tail 7fe398da, on an Xbox) is 'not_shown', a hard refusal like
+  hides_outfit: never written, the slot's allowUnwritten or not. read() lists them per character ('noShow').
 
 STORY OUTFITS (1.53.0, experimental, not tested on a PS5)
   The story outfits (outfitdata rows with 'story', built by tools/gen_gamewardrobe.py from the game's own looks) count
@@ -142,7 +179,8 @@ REFUSED (FeatureError, nothing written)
   it is allowed, experimental), slot_worn (the slot is the
   character's ActiveOutfitSlot: the game usually wears a copy in its own slot, but can wear a saved outfit directly, as
   Lucia's "Crime Wave" in game-written saves; the outfit being worn is never rewritten), not_compatible, too_many_kits,
-  unnamed_outfit, unverified_garment and unowned_garment (unless the slot allows them; with .detail, the garment), garment_dropped, unverified_flag, unknown_state, unknown_label (the last two unless acknowledged;
+  unnamed_outfit, unverified_garment and unowned_garment (unless the slot allows them; with .detail, the garment), garment_dropped,
+  not_shown (1.57.0, NOT SHOWN below), unverified_flag, unknown_state, unknown_label (the last two unless acknowledged;
   each of these refusals of one slot has .part 'outfitEditor' and .field '<who>:<slot hex>', _where),
   bad_export (an import that isn't this editor's export), items.apply's refusals, verify_failed.
 """
@@ -212,10 +250,24 @@ SLOT_LOWER = 0x7b3af719                                         # slotid_wardrob
 SLOT_UNDER_LOWER = 0x75eb6957                                   # slotid_wardrobe_undergarments_lower
 SLOT_SOCKS = 0x74b680fb                                         # slotid_wardrobe_footwear_01
 LAYERS = (frozenset((SLOT_LOWER, SLOT_UNDER_LOWER)), frozenset((SLOT_LOWER, SLOT_SOCKS)))
+# TIGHTS UNDER UNDERWEAR (module docstring): at undergarments_lower, one piece of each set is no clash
+# Lucia's Fishnet Tights (basebottomstights_fr1_002), drawn on the tights layer 9583343f
+TIGHTS = frozenset((0x5d61ba5b,))
+# Lucia's underwear and bikini bottoms at undergarments_lower (undiesgstring, undiesswimming, undiesthong), the layer 397a7c2f
+UNDIES = frozenset((
+    0xb31b16de, 0xa0bb721b, 0x97885fb5, 0x69318308, 0xad9d1171, 0xe78d82f5,  # undiesgstring_fr1_004
+    0xe24dd101, 0x2f146a8d, 0x65efd847, 0x3cc685f5, 0xe6756d72,  # undiesswimming_fr1_004, _005
+    0xa4e57279, 0x989459d7, 0x4651b553, 0x341810e0, 0xd888d9bb, 0x8770378f, 0x741290d4, 0x2324eef2,  # undiesswimming_fr1_019
+    0xb6ba92d3, 0x1db460c5, 0x0f85c468,
+    0x33c695c7, 0x5ea4eb83, 0x50724f1e, 0x7a49a2cc, 0x6c1c0671, 0xf0ec9058, 0x03a335c5, 0xd4ffd87f,  # undiesswimming_fr1_024
+    0xe7097c92, 0x178e531f,
+    0x478f0b66, 0x77eeec25, 0x2b21528b, 0x5dda37fc, 0x41197e7b, 0xf85b6d00, 0xe23a40be, 0x07110953,  # undiesthong_fr1_005
+    0x395aede6))
 ACK_CODES = ('unknown_state', 'unknown_label')
 ALLOWED_CODES = ('unwritten_garment', 'untested_state')  # written because the slot allows it (allowUnwritten) or the
                                                           # character's allowUntested (UNTESTED, module docstring)
-HARD_CODES = ('not_compatible', 'hides_outfit', 'bad_state', 'unverified_garment', 'garment_dropped', 'unowned_garment')   # one garment's, never written
+HARD_CODES = ('not_compatible', 'hides_outfit', 'bad_state', 'unverified_garment', 'garment_dropped', 'unowned_garment',
+              'not_shown')                                # one garment's, never written
 HIDES_ANY = frozenset(g for v in equip.HIDES.values() for g in v)
 
 
@@ -242,6 +294,24 @@ def _family(g):
                 fam.setdefault(m.group(1), []).append(i)
         _FAMILY = {i: tuple(v) for v in fam.values() for i in v}
     return _FAMILY.get(g, ())
+
+
+def _one_body():
+    """{garment int: 'lucia' | 'jason'}: the pieces outside the catalogue that only one character's game outfits hold
+    (outfitdata, bundled and story looks alike), so made for that body (1.57.0, OTHER BODY in the module docstring)."""
+    by = {}
+    for o in D.OUTFITS:
+        for g, _ in o['kits']:
+            by.setdefault(int(g, 16), set()).add(o['who'])
+    return {g: next(iter(w)) for g, w in by.items() if len(w) == 1 and g not in items.ITEMS}
+
+
+ONE_BODY = _one_body()
+
+
+def _body(g):
+    """Whose body a costume piece is made for (ONE_BODY), else None."""
+    return ONE_BODY.get(g)
 
 
 def _hex(v):
@@ -294,15 +364,13 @@ class _Evidence:
             kits = [(int(g, 16), int(s, 16)) for g, s in o['kits']]
             for g, s in kits:
                 self.states.setdefault(g, set()).add(s)
-            self.whole.add((tuple(kits), int(o['label'], 16), o['flag']))
-            self.whole_kits.add(frozenset(g for g, _ in kits))
+            self._add_whole(o, kits)
         self.story_states = {}                                  # STORY OUTFITS: the game's own looks
         for o in STORY[who]:
             kits = [(int(g, 16), int(s, 16)) for g, s in o['kits']]
             for g, s in kits:
                 self.story_states.setdefault(g, set()).add(s)
-            self.whole.add((tuple(kits), int(o['label'], 16), o['flag']))
-            self.whole_kits.add(frozenset(g for g, _ in kits))
+            self._add_whole(o, kits)
         # every StateName the game is known to write: the known words, and each state of this character's records, its
         # bundled outfits and the PS5 pairs. A state outside it is bad_state (never written)
         self.known_states = (set(equip.STATES) | {x for v in self.states.values() for x in v} | {st for _, st in PS5_SEEN[who]}
@@ -323,6 +391,15 @@ class _Evidence:
         self.owned = {i for i, _, _ in self.rows}
         self.worn = {i for i, _, f in self.rows if f}
 
+    def _add_whole(self, o, kits):
+        """A bundled or story outfit as a whole outfit of the game's: as bundled, and (1.57.0) without its OWNED_ONLY
+        pieces, the record Saved outfits writes for a character who doesn't own them (outfits.py, PIECES ONLY AN OWNER
+        CAN WEAR)."""
+        drop = {int(g, 16) for g in O.OWNED_ONLY.get(o['id'], ())}
+        for ks in ([kits, [k for k in kits if k[0] not in drop]] if drop else [kits]):
+            self.whole.add((tuple(ks), int(o['label'], 16), o['flag']))
+            self.whole_kits.add(frozenset(g for g, _ in ks))
+
     def catalog(self, g):
         """'mine' (a catalogue wardrobe item for this character), 'other' (for the other one) or None."""
         e = items.ITEMS.get(g)
@@ -333,7 +410,7 @@ class _Evidence:
     def ownable(self, g):
         """Whether the character has, or can be given, a wardrobe item for this garment: a row in its wardrobe, or a
         catalogue wardrobe item for it (apply adds that one first). Unknown (True) when the wardrobe can't be read."""
-        return not self.inv_ok or g in self.owned or self.catalog(g) == 'mine'
+        return not self.inv_ok or g in self.owned or (self.catalog(g) == 'mine' and g not in items.OWNER_ONLY)
 
     def garment(self, g, s, allow=False, whole=False, untested=False):
         """[problem codes] for one garment in an outfit of this character. allow: the slot's allowUnwritten (module
@@ -353,8 +430,15 @@ class _Evidence:
         story = self.story_states.get(g, ())
         if cat == 'other' and not seen and not story:
             return ['not_compatible']
-        if items.TRY_ON.get(_hex(g), {}).get('who', self.who) != self.who and not seen and not story:
-            return ['not_compatible']                   # TRY ON: another character's piece made for the other body
+        # TRY ON: another character's piece made for the other body. tryonpieces.BY_ID too: a piece no longer offered
+        # (Vicki's dancer boots, GitHub #263, 1.57.0) left items.TRY_ON but is still made for Lucia's body only
+        tw = items.TRY_ON.get(_hex(g), {}).get('who') or (tryonpieces.BY_ID.get(_hex(g)) or {}).get('who')
+        if tw not in (None, self.who) and not seen and not story:
+            return ['not_compatible']
+        if cat is None and _body(g) not in (None, self.who) and g not in HIDES_ANY and not seen and not story:
+            return ['not_compatible']                   # 1.57.0: a costume piece only the other body's game outfits hold
+        if g in tryonpieces.NO_SHOW_INT:                # never written: a player's console never showed it (NOT SHOWN)
+            return ['not_shown']
         out = []
         if cat is None and not seen and not story:
             if not allow:
@@ -518,11 +602,16 @@ def read(b):
     can only be emptied), and 'problem'/'problemDetail' when PlayerSavedOutfits can't be edited at all. 'trunkPieces'
     (1.53.0): the garments Saved Outfits takes off and a car trunk keeps (outfits.trunk_ids), for the page's tip. 'maskPieces'
     (1.55.0): those that are masks or face covers (outfits.mask_ids), for the page's car trunk tip (MASK TIP). 'layers'
-    (1.53.1): LAYERS, the wardrobe slot pairs the picker keeps together. 'armourPieces' (1.56.0): torso armour other than
+    (1.53.1): LAYERS, the wardrobe slot pairs the picker keeps together. 'pieceLayers' (1.57.0): [TIGHTS, UNDIES], one
+    piece of each the picker keeps together at one slot (TIGHTS UNDER UNDERWEAR). 'armourPieces' (1.56.0): torso armour other than
     the shop's vest (outfits.armour_ids), for the page's ARMOUR TIP. 'barePreset' (1.56.0): the game's Nudist look for
     this character ({'kits', 'label'} | None), what the Outfit editor's "Remove all clothing" writes into a slot (BARE).
     'barePieces' (1.56.0): every garment the game's Nudist (bare) outfits use (BARE_PIECES, see its note), so the page
-    can warn on "Remove all clothing" and on any outfit holding one that a recent game update may stop showing."""
+    can warn on "Remove all clothing" and on any outfit holding one that a recent game update may stop showing.
+    'notShown' (1.57.0): tryonpieces.NOT_SHOWN, {character: [garments]} the game doesn't show on that character (Vicki's
+    dancer boots on Lucia, GitHub #263), no longer offered, so the page notes an outfit that holds one. 'noShow' per
+    character (1.57.0): tryonpieces.NO_SHOW_IDS, the offered pieces a player's console never showed (NOT SHOWN), which
+    check() refuses as 'not_shown', so the pickers flag them before the check runs."""
     s = fl.Save(b)
     try:
         t = s.text(SEC)
@@ -576,11 +665,13 @@ def read(b):
         c['modelStates'] = ev.model_states()
         c['guessStates'] = ev.guesses()
         c['barePreset'] = BARE.get(who)             # "Remove all clothing": the game's Nudist look for this character (BARE)
+        c['noShow'] = tryonpieces.NO_SHOW_IDS[who]  # 1.57.0: refused as not_shown (NOT SHOWN, GitHub #297)
         chars.append(c)
     # the pieces Saved Outfits takes off and a car trunk keeps (outfits.trunk_piece, 1.53.0): the page's trunk tip
     return {'feature': FEATURE, 'characters': chars, 'maxKits': MAX_KITS, 'generic': _hex(GENERIC), 'trunkPieces': O.trunk_ids(), 'maskPieces': O.mask_ids(),
-            'armourPieces': O.armour_ids(), 'barePieces': list(BARE_PIECES),
-            'layers': [sorted(_hex(x) for x in p) for p in LAYERS], 'risk': 'experimental'}
+            'armourPieces': O.armour_ids(), 'barePieces': list(BARE_PIECES), 'notShown': tryonpieces.NOT_SHOWN,
+            'layers': [sorted(_hex(x) for x in p) for p in LAYERS], 'pieceLayers': [sorted(map(_hex, TIGHTS)), sorted(map(_hex, UNDIES))],
+            'risk': 'experimental'}
 
 
 # ---------------------------------------------------------------- export / import
@@ -693,6 +784,9 @@ def _whole(ev, si, kits):
     slot's own record holds already in this save (KEPT PIECES)."""
     have = {g for g, _ in kits}
     out = {g for w in ev.whole_kits if w and have.issuperset(w) for g in w}
+    # 1.57.0: a piece only an owner can wear (outfits.OWNED_ONLY's kind: an item-database garment Wockstar can't
+    # give) gets no pass from a whole outfit while the character doesn't own it: an outfit holding it didn't show
+    out = {g for g in out if not (ev.inv_ok and g not in ev.owned and O.owned_only(g, ev.who))}
     return out | (have & {g for g, _ in ev.recs.get(si, ((), 0, 0))[0]})
 
 
@@ -701,6 +795,23 @@ def _where(e, who, si):
     carries to the page (app.Fail), so its message can name the outfit and open it in the Outfit editor."""
     e.part, e.field = 'outfitEditor', '%s:%s' % (who, _hex(si))
     return e
+
+
+def slot_clash(at):
+    """Whether [(garment, wardrobe slot or None)] puts two garments at one slot (slot_clash, module docstring), but for
+    one TIGHTS piece and one UNDIES piece at undergarments_lower (TIGHTS UNDER UNDERWEAR). A garment without a slot is
+    not compared."""
+    by = {}
+    for g, sl in at:
+        if sl is not None:
+            by.setdefault(sl, []).append(g)
+    for sl, gs in by.items():
+        if len(gs) < 2:
+            continue
+        if sl == SLOT_UNDER_LOWER and len(gs) == 2 and len(TIGHTS.intersection(gs)) == 1 and len(UNDIES.intersection(gs)) == 1:
+            continue
+        return True
+    return False
 
 
 def check(b, edit):
@@ -732,9 +843,7 @@ def check(b, edit):
                     if hard in p:
                         raise _where(fl.FeatureError(hard, _hex(g)), who, si)
                 probs += [x for x in p if x not in probs]
-            at = [equip._kit_slot(g, ev.rowmap) for g, _ in kits]                # one garment a wardrobe slot (docstring)
-            at = [x for x in at if x is not None]
-            if len(at) != len(set(at)):
+            if slot_clash([(g, equip._kit_slot(g, ev.rowmap)) for g, _ in kits]):   # one garment a wardrobe slot (docstring)
                 raise _where(fl.FeatureError('slot_clash'), who, si)
             if label and label not in ev.labels:
                 if label not in gamelabels.OWNER_LABELS:
@@ -799,7 +908,7 @@ def apply(b, edit):
         want = []
         for si in writes[who]:
             for g, _ in plan[who][0][si][0]:
-                if ev.catalog(g) == 'mine' and g not in want:
+                if ev.catalog(g) == 'mine' and g not in want and g not in items.OWNER_ONLY:   # 1.57.0: armour only when owned
                     want.append(g)
         if want and not ev.inv_ok:
             raise fl.FeatureError('items_layout')

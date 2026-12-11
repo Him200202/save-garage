@@ -2,13 +2,14 @@
 ui/tested-status.js (not scattered through ui/app.js) drives a small .risk badge in the top-level edit-section
 headers. The map is derived from dev_scratch/research/tested-matrix.md and the README's tested/untested wording.
 These checks: the badge renders the right status for a confirmed, an untested and a crashing feature; the map matches
-the matrix for a sample; the six headers read the map through testedBadge(); and every new label is in all 12
+the matrix for a sample; the six headers read the map through testedBadge(); and every new label is in all 13
 languages. The render check runs the real module in node; it is skipped if node is not installed."""
 import json
 import shutil
 import subprocess
 from pathlib import Path
 import unittest
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / 'ui' / 'app.js').read_text('utf-8')
@@ -24,7 +25,7 @@ KEPT_LABELS = ['Tested on PS5', 'Not tested yet']
 def render(script):
     """Run the module in node and return what a snippet prints (one value per line)."""
     node = shutil.which('node')
-    out = subprocess.run([node, '-e', "require(%r);\n%s" % (str(ROOT / 'ui' / 'tested-status.js'), script)],
+    out = nodescript.run([node, '-e', "require(%r);\n%s" % (str(ROOT / 'ui' / 'tested-status.js'), script)],
                          capture_output=True, text=True, check=True)
     return out.stdout
 
@@ -116,7 +117,7 @@ class Wiring(unittest.TestCase):
 
 class Languages(unittest.TestCase):
     def test_every_new_label_in_every_language(self):
-        self.assertEqual(len(LANGS), 12)
+        self.assertEqual(len(LANGS), 13)
         for label in NEW_LABELS:
             self.assertIn(label, MODULE)                 # the English label lives in the module
             self.assertNotIn('—', label)

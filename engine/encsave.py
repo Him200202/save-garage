@@ -32,6 +32,7 @@ import re
 import shutil
 import struct
 import time
+import uuid
 import zipfile
 
 import xboxsave
@@ -40,8 +41,8 @@ import xboxsave
 # sdimg_SAVEDATA00 and sdimg_SAVEDATASettingsProfileSettings, are profile and settings data and are left alone)
 IMAGE_RE = re.compile(r'sdimg_(SAVEDATASARC[0-9]{4}|sce_sdmemory)')
 AUTOSAVE_IMAGE = 'sdimg_sce_sdmemory'
-PFS_MAGIC = struct.pack('<I', 20130315)          # 0x01332A0B at 0x08 of every PFS image (the PS4's too); PS5's version is 2
-PFS_BLOCK = 0x10000                              # an image is a whole number of 64 KiB blocks
+PFS_MAGIC = xboxsave.PFS_MAGIC                   # 0x01332A0B at 0x08 of every PFS image (the PS4's too); PS5's version is 2
+PFS_BLOCK = xboxsave.PFS_BLOCK                   # an image is a whole number of 64 KiB blocks
 MAX_IMAGE = 32 * 1024 * 1024                     # an Autosave image is 20 MiB; nothing of a save is bigger
 MAX_UPLOAD = 192 * 1024 * 1024                   # a zip of a whole title folder: 15 manual saves, the Autosave and more
 MAX_ZIP_ENTRIES = 4096
@@ -51,11 +52,30 @@ SFO_UTF8 = 0x204                                 # param.sfo's text format; ACCO
 
 
 class EncSaveError(Exception):
-    """A refusal, with the code the page shows (ERR in ui/app.js) and a detail for the job log."""
+    """A refusal, with the code the page shows (ERR in ui/app.js) and a detail for the job log. found: for a zip with no
+    story save image, what it holds ({'files', 'names'}), for the page to say."""
 
-    def __init__(self, code, detail=''):
+    def __init__(self, code, detail='', found=None):
         super().__init__('%s %s' % (code, detail))
-        self.code, self.detail = code, detail
+        self.code, self.detail, self.found = code, detail, found
+
+
+def canon_image(name):
+    """A story save image's name as the PS5 writes it (sdimg_SAVEDATASARC0001, sdimg_sce_sdmemory), from its own name in
+    any case (an FTP client or an unzip tool that changed it: SDIMG_SAVEDATASARC0001), or None (1.57.0)."""
+    n = base_name(name)
+    m = re.fullmatch(r'sdimg_(savedatasarc([0-9]{4})|sce_sdmemory)', n, re.I)
+    if not m:
+        return None
+    return 'sdimg_SAVEDATASARC' + m.group(2) if m.group(2) else AUTOSAVE_IMAGE
+
+
+def loose_image(name):
+    """canon_image of a name a browser or a copy added to (1.57.1): "sdimg_SAVEDATASARC0001 (1)",
+    sdimg_SAVEDATASARC0001_1, sdimg_sce_sdmemory.download, or None."""
+    m = re.fullmatch(r'(sdimg_(?:savedatasarc[0-9]{4}|sce_sdmemory))%s(?:\.[A-Za-z0-9]{1,12})?' % xboxsave.COPY_SUFFIX,
+                     base_name(name), re.I)
+    return canon_image(m.group(1)) if m else None
 
 
 def inner_name(image):
@@ -95,10 +115,31 @@ def read_upload(name, data):
         return _read_zip(data)
     _refuse_decrypted(name, data)
     if not is_image(data):
-        raise EncSaveError('enc_not_image', name)
-    if not IMAGE_RE.fullmatch(name):
+        # 1.57.1: what it is instead, when that says what to do (a web page, a download that didn't finish, an archive)
+        why = xboxsave.not_a_save(data, name)
+        raise EncSaveError(why if why in ('file_partial', 'file_web_page', 'file_archive') else 'enc_not_image', name)
+    image = canon_image(name) or loose_image(name)
+    if not image:
         raise EncSaveError('enc_bad_name', name)
-    return {name: bytes(data)}
+    return {image: bytes(data)}
+
+
+def _mac_junk(path):
+    """A Mac's __MACOSX/ folder, an AppleDouble ._ file or .DS_Store: never part of a save."""
+    parts = str(path).replace('\\', '/').split('/')
+    return any(p.lower() == '__macosx' for p in parts) or parts[-1].startswith('._') or parts[-1] == '.DS_Store'
+
+
+def zip_found(infos):
+    """What a zip holds, for a refusal that says so: {'files', 'names' (the first 12 of their own names)}."""
+    files = [i.filename.replace('\\', '/') for i in infos if not i.is_dir() and not i.filename.endswith('\\')
+             and not _mac_junk(i.filename)]
+    names = []
+    for f in sorted(files, key=str.casefold):
+        n = base_name(f)
+        if n not in names:
+            names.append(n)
+    return {'files': len(files), 'names': names[:12]}
 
 
 def _read_zip(data):
@@ -111,12 +152,13 @@ def _read_zip(data):
         raise EncSaveError('enc_not_image', 'too many entries')
     found, decrypted = {}, False
     for i in infos:
-        if i.is_dir():
+        if i.is_dir() or i.filename.endswith('\\') or _mac_junk(i.filename):
             continue
         n = base_name(i.filename)
-        if n in ('memory.dat',) or re.fullmatch(r'SARC[0-9]{4}', n):
+        if n.lower() == 'memory.dat' or re.fullmatch(r'SARC[0-9]{4}', n, re.I):
             decrypted = True                     # a decrypted save's folder: Open a save file is the way for it
-        if not IMAGE_RE.fullmatch(n):
+        n = canon_image(n)
+        if not n:
             continue
         if n in found:
             raise EncSaveError('enc_two_copies', n)
@@ -131,7 +173,8 @@ def _read_zip(data):
             raise EncSaveError('enc_not_image', n)
         found[n] = b
     if not found:
-        raise EncSaveError('enc_decrypted' if decrypted else 'enc_none', 'no story save image in the zip')
+        raise EncSaveError('enc_decrypted' if decrypted else 'enc_none', 'no story save image in the zip',
+                           None if decrypted else zip_found(infos))
     return dict(sorted(found.items(), key=lambda kv: (kv[0] == AUTOSAVE_IMAGE, kv[0])))
 
 
@@ -441,9 +484,24 @@ def image_geometry(layout):
 # fs_ext < block_count, data blocks (block_count - fs_ext) at least 2, backup_header_count 1, and the image size is
 # block_count blocks. The rest of what makes the last step fail (the filled image's header changed, the grow, the ioctl)
 # is on the worker's console, not in what is sent: cow_problem checks what is, and app.py names the worker's message
-# (enc_cow_failed) for the rest. normalize_allocation changes SAVEDATA_BLOCKS only, never chives.json's "pfs".
+# (enc_cow_failed) for the rest. normalize_allocation changes SAVEDATA_BLOCKS only, never chives.json's "pfs", except
+# for the one geometry below.
+#
+# 1.57.0, the data region (enc_cow_failed, lepix66 on 8 Dec, __chanhyun and others on 9-10 Dec): the worker accepts a
+# data region (block_count - fs_ext) that isn't a whole number of 16 blocks, fills its PFS at the 16 below it, and its
+# last step fails on every console, GarlicSaves' and the backup service's alike, every try. Each enc_cow_failed whose
+# Show details gave the counts was such an image: 162, 163 and 173 blocks (98, 99 and 109 + 64), saves edited with an
+# older Save Garage, which GarlicSaves had once packed into ~10.2 MiB images (pull request #87) and the 1.50.0 repair
+# had made declare it (35 + 2 x 64 -> 99 + 64). Every geometry the game writes (64 + 64, 160 + 160, 48 + 48) has a
+# whole number and goes through, as does 96 + 64, the image someasshole's repair was tested with on a PS5. So an image
+# like that, on a PS5 geometry we know, is made the image the worker fills anyway: data region (block_count - fs_ext)
+# & ~0xF, and block_count, original_image_size_bytes and SAVEDATA_BLOCKS (param.sfo and chives.json's "sfo" copy) with
+# it, 163 -> 160 blocks (96 + 64). Nothing the save holds gets less room than the worker gave it before, and the image
+# still declares its own size (CE-100028-1). Any other such image is refused as the edits are saved (enc_cow_size),
+# never left to fail at the worker after the Send back step's delete step.
 COW_BLOCK = 0x10000                              # CMP_PFS_NATIVE_BLOCK_BYTES
 COW_MAX_BLOCKS = 0xFFFFFFFF                      # the ioctl's counts are 32-bit
+COW_ALIGN = 16                                   # the filled PFS is data_blocks & ~0xF blocks (pfs_rebuild.c)
 
 
 def cow_geometry(top):
@@ -498,20 +556,40 @@ def cow_problem(geo):
     return None
 
 
-def check_cow(top):
+def cow_unaligned(geo):
+    """Why the encrypt worker's last step fails on geometry geo though it takes it (cow_problem None), as text, or None:
+    a data region (block_count - fs_ext) of COW_ALIGN blocks or more that isn't a whole number of them, so the PFS it
+    fills (the COW_ALIGN below) isn't the data region it then asks the kernel for (1.57.0, enc_cow_failed)."""
+    if not geo or not _count(geo.get('fsExt')) or not _count(geo.get('blocks')):
+        return None
+    data = geo['blocks'] - geo['fsExt']
+    if data < COW_ALIGN or not data % COW_ALIGN:
+        return None
+    return '%s: %d data blocks (%d - %d), not a whole number of %d: the worker fills %d and its last step fails' % (
+        geo.get('source', 'chives.json'), data, geo['blocks'], geo['fsExt'], COW_ALIGN, data - data % COW_ALIGN)
+
+
+def check_cow(top, size=True):
     """EncSaveError('enc_cow_layout') when the encrypt worker would refuse to rebuild the folder top's image (cow_problem),
-    so it is never sent; else None."""
-    problem = cow_problem(cow_geometry(top))
+    and with size EncSaveError('enc_cow_size') when it would take it and fail at its last step (cow_unaligned), so it
+    is never sent; else None."""
+    geo = cow_geometry(top)
+    problem = cow_problem(geo)
     if problem:
         raise EncSaveError('enc_cow_layout', problem)
+    odd = cow_unaligned(geo) if size else None
+    if odd:
+        raise EncSaveError('enc_cow_size', odd)
 
 
 def check_allocation(top):
     """What normalize_allocation would do with the decrypted folder top, without changing it: a dict with 'status' ('ok',
-    'repair', 'mismatch' or 'unchecked'), and for a checked folder 'imageBlocks', 'imageBytes', 'savedata', 'system' and
-    'newSavedata'; 'mismatch' (an image the counts don't explain, which is sent as it is, with a warning) and 'unchecked'
-    also give 'why'. EncSaveError('enc_bad_layout') for a geometry that contradicts itself, enc_bad_sfo for a param.sfo
-    that can't be read."""
+    'repair', 'align', 'mismatch' or 'unchecked'), and for a checked folder 'imageBlocks', 'imageBytes', 'savedata',
+    'system', 'newSavedata' and 'newImageBlocks'; 'mismatch' (an image the counts don't explain, which is sent as it is,
+    with a warning) and 'unchecked' also give 'why'. 'align' (1.57.0): an image as declared whose data region the encrypt
+    worker can't finish (cow_unaligned), made the image it fills (_aligned); a 'repair' can need that as well, and then
+    gives a 'newImageBlocks' other than 'imageBlocks' too. EncSaveError('enc_bad_layout') for a geometry that contradicts
+    itself, enc_bad_sfo for a param.sfo that can't be read."""
     try:
         with open(os.path.join(top, 'sce_sys', 'param.sfo'), 'rb') as f:
             sfo = f.read()
@@ -525,14 +603,14 @@ def check_allocation(top):
         return {'status': 'unchecked', 'why': 'chives.json gives no PS5 image geometry'}
     savedata, system = counts
     out = {'imageBlocks': geo['blocks'], 'imageBytes': geo['bytes'], 'savedata': savedata, 'system': system,
-           'newSavedata': savedata}
+           'newSavedata': savedata, 'newImageBlocks': geo['blocks']}
     detail = 'image %d blocks, param.sfo %d savedata + %d system' % (geo['blocks'], savedata, system)
     if geo['blockSize'] != PFS_BLOCK:
         raise EncSaveError('enc_bad_layout', detail + ', blocks of %d bytes' % geo['blockSize'])
     if geo['sfo'] is not None and geo['sfo'] != (savedata, system):
         return dict(out, status='mismatch', why=detail + ', chives.json says %r + %r' % geo['sfo'])
     if geo['blocks'] == savedata + system:
-        return dict(out, status='ok')
+        return _aligned(top, geo, dict(out, status='ok'))
     if geo['blocks'] == savedata + 2 * system:
         trusted = (geo['version'] == PS5_PFS_VERSION and geo['mode'] == PS5_PFS_MODE and geo['fsExt'] == system)
         if not trusted:
@@ -540,8 +618,27 @@ def check_allocation(top):
         cow = cow_problem(cow_geometry(top))          # only repaired when the encrypt worker can rebuild it as it is
         if cow:
             return dict(out, status='mismatch', why=detail + ', not repaired: the encrypt worker would refuse it (%s)' % cow)
-        return dict(out, status='repair', newSavedata=geo['blocks'] - system)
+        return _aligned(top, geo, dict(out, status='repair', newSavedata=geo['blocks'] - system))
     return dict(out, status='mismatch', why=detail)
+
+
+def _aligned(top, geo, out):
+    """check_allocation's 'ok' or 'repair' report out, for the image geo (image_geometry) of the folder top, with the image
+    made the one the encrypt worker fills (1.57.0, the notes at COW_ALIGN): when its data region isn't a whole number of
+    COW_ALIGN blocks (cow_unaligned) on a PS5 geometry we know (PFS version 2, mode 13, fs_ext SYSTEM_BLOCKS, and one the
+    worker takes, cow_problem), 'newSavedata' becomes the data region rounded down to COW_ALIGN and 'newImageBlocks' that
+    plus the system region, an 'ok' becoming 'align'. Any other such folder is left as it is: check_cow refuses it."""
+    system = out['system']
+    cow = cow_geometry(top)
+    if not cow_unaligned(cow) or cow.get('source') != 'chives.json' or cow_problem(cow):
+        return out
+    if not (geo['version'] == PS5_PFS_VERSION and geo['mode'] == PS5_PFS_MODE and geo['fsExt'] == system
+            and cow['fsExt'] == system and cow['blocks'] == geo['blocks']):
+        return out
+    data = geo['blocks'] - system
+    data -= data % COW_ALIGN
+    return dict(out, status='align' if out['status'] == 'ok' else out['status'], newSavedata=data,
+                newImageBlocks=data + system)
 
 
 def _replace(path, data):
@@ -553,15 +650,19 @@ def _replace(path, data):
 
 def normalize_allocation(top):
     """Make the decrypted folder top (a copy about to be encrypted, never the source kept for Undo) declare the image it
-    will become: check_allocation, and for 'repair' SAVEDATA_BLOCKS set to image - system in sce_sys/param.sfo and in
-    chives.json's "sfo" copy, both written or neither, then read back. Idempotent: a repaired folder checks 'ok'.
-    Returns check_allocation's dict, with 'status' 'repaired' when it changed something. EncSaveError('enc_cow_layout'),
-    with nothing changed, for a folder the encrypt worker would refuse to rebuild (check_cow), repaired or not; a geometry
-    that contradicts itself is check_allocation's enc_bad_layout first."""
+    will become: check_allocation, and for 'repair' or 'align' SAVEDATA_BLOCKS set to newSavedata in sce_sys/param.sfo
+    and in chives.json's "sfo" copy, and when the image changes size ('newImageBlocks', 1.57.0) chives.json's
+    pfs.block_count and original_image_size_bytes with it, all written or none, then read back. Idempotent: a repaired
+    folder checks 'ok'. Returns check_allocation's dict, with 'status' 'repaired' when it changed something.
+    EncSaveError('enc_cow_layout'), with nothing changed, for a folder the encrypt worker would refuse to rebuild, and
+    enc_cow_size for one whose last step it would fail (check_cow), repaired or not; a geometry that contradicts itself
+    is check_allocation's enc_bad_layout first."""
     report = check_allocation(top)
-    check_cow(top)
-    if report['status'] != 'repair':
+    check_cow(top, size=False)
+    if report['status'] not in ('repair', 'align'):
+        check_cow(top)
         return report
+    resize = report['newImageBlocks'] != report['imageBlocks']
     sfo_path, layout_path = os.path.join(top, 'sce_sys', 'param.sfo'), os.path.join(top, 'chives.json')
     with open(sfo_path, 'rb') as f:
         old_sfo = f.read()
@@ -569,16 +670,20 @@ def normalize_allocation(top):
     with open(layout_path, 'rb') as f:
         old_layout = f.read()
     layout = json.loads(old_layout.decode('utf-8'))
-    new_layout = None
-    if isinstance(layout.get('sfo'), dict) and 'savedata_blocks' in layout['sfo']:
+    copy = isinstance(layout.get('sfo'), dict) and 'savedata_blocks' in layout['sfo']
+    if copy:
         layout['sfo']['savedata_blocks'] = report['newSavedata']
-        new_layout = (json.dumps(layout, indent=2) + '\n').encode('utf-8')
+    if resize:
+        layout['pfs']['block_count'] = report['newImageBlocks']
+        layout['original_image_size_bytes'] = report['newImageBlocks'] * PFS_BLOCK
+    new_layout = (json.dumps(layout, indent=2) + '\n').encode('utf-8') if copy or resize else None
     _replace(sfo_path, new_sfo)
     try:
         if new_layout is not None:
             _replace(layout_path, new_layout)
         back = check_allocation(top)
-        if back['status'] != 'ok' or back['savedata'] != report['newSavedata']:
+        if (back['status'] != 'ok' or back['savedata'] != report['newSavedata']
+                or back['imageBlocks'] != report['newImageBlocks']):
             raise EncSaveError('enc_bad_layout', 'the repaired counts do not read back')
         check_cow(top)
     except BaseException:
@@ -594,10 +699,12 @@ def allocation_line(name, report):
         return 'Image allocation of %s: unchecked (%s).' % (name, report.get('why', ''))
     line = 'Image allocation of %s: %d blocks, param.sfo %d savedata + %d system' % (
         name, report['imageBlocks'], report['savedata'], report['system'])
+    old, new = report.get('imageBlocks'), report.get('newImageBlocks', report.get('imageBlocks'))
+    image = (', image %d -> %d blocks, a data region the encrypt worker can finish' % (old, new)) if new != old else ''
     if report['status'] == 'repaired':
-        return line + '; SAVEDATA_BLOCKS %d -> %d.' % (report['savedata'], report['newSavedata'])
-    if report['status'] == 'repair':
-        return line + '; SAVEDATA_BLOCKS goes to %d when it is encrypted.' % report['newSavedata']
+        return line + '; SAVEDATA_BLOCKS %d -> %d%s.' % (report['savedata'], report['newSavedata'], image)
+    if report['status'] in ('repair', 'align'):
+        return line + '; SAVEDATA_BLOCKS goes to %d%s when it is encrypted.' % (report['newSavedata'], image)
     if report['status'] == 'mismatch':
         return line + '; not the declared size and not a known pattern, so left as it is (a PS Plus cloud copy may not ' \
             'download back, CE-100028-1).'
@@ -625,14 +732,131 @@ def check_allocation_result(path, report):
         got // PFS_BLOCK, report['newSavedata'], report['system'], declared)
 
 
+# ---------------------------------------------------------------- the save's revision (PS Plus cloud, CE-107174-0)
+# 1.58.0 research (dev_scratch/research/cloudsize-158, GitHub #218 and #319). Every time the game writes a save, the PS5
+# gives its param.sfo a new SAVEDATA_REVISION (a version-1 UUID, little-endian fields as a Microsoft GUID: the commit
+# time in 100 ns, a random clock sequence, the console's ID as its node), PARAMS 0x68 the commit time in seconds (the
+# revision's time less 0.1 to 0.9 s), and PARAMS 0x4C one more (the save's commit count: 1 for a new save, the Autosave
+# 8, 9, 10 ... on the owner's PS5, a manual slot 2 -> 3 -> 4 as it is saved over). A send-back keeps the param.sfo of the
+# save it was made from, so the edited save carries the revision, time and count of the save the game wrote before it,
+# with other contents (seen on 10 downloads, 24-30 Nov: SARC0006 and SARC0005 kept theirs after their send-backs). The
+# image's size, block counts, sce_sys files and the rest of PARAMS are the game's own. A PS Plus cloud copy made after
+# a send-back fails to download back (CE-107174-0) and a re-save in the game (a new revision) fixes it for two players,
+# so a cloud service that knows a save by its revision is the likeliest reason, but not proven. fresh_revision gives
+# an edited save what a game write gives it; it is off unless WOCKSTAR_FRESH_REVISION=1 (Experimental, for the PS5
+# test in the research notes), and anything not laid out as above is left as it is.
+FRESH_REVISION_ENV = 'WOCKSTAR_FRESH_REVISION'
+PARAMS_COMMITS = 0x4C                            # u32, one more at every write of the save
+PARAMS_MTIME = 0x68                              # u64 Unix seconds, the time the PS5 lists (savetimes.PARAMS_MTIME)
+UUID_EPOCH = 0x01B21DD213814000                  # 1582-10-15 to 1970-01-01, in 100 ns
+REVISION_LAG = 1000000                           # 0.1 s: the revision's time is 0.1 to 0.9 s after PARAMS' on the PS5
+REVISION_SLACK = 5                               # seconds a revision's time may be from PARAMS' and still be read
+
+
+def fresh_revision_on():
+    return os.environ.get(FRESH_REVISION_ENV) == '1'
+
+
+def _sfo_value(sfo, name, length):
+    for key, fmt, ln, at in _sfo_entries(sfo):
+        if key == name:
+            return at if fmt == SFO_BINARY and ln == length and at + length <= len(sfo) else None
+    return None
+
+
+def revision_of(sfo):
+    """param.sfo's revision as the PS5 writes it: {'revision': 32 hex digits, 'time': the revision's Unix time (float),
+    'mtime': PARAMS' time, 'commits': PARAMS' count}, or None when it isn't laid out that way (no 16-byte
+    SAVEDATA_REVISION that is a version-1 UUID, no 1024-byte PARAMS, or their two times more than REVISION_SLACK apart,
+    as a revision of zeros is in a param.sfo made by a tool). EncSaveError('enc_bad_sfo') when param.sfo can't be read."""
+    rev_at, par_at = _sfo_value(sfo, 'SAVEDATA_REVISION', 16), _sfo_value(sfo, 'PARAMS', 1024)
+    if rev_at is None or par_at is None:
+        return None
+    raw = bytes(sfo[rev_at:rev_at + 16])
+    u = uuid_le(raw)
+    if u is None:
+        return None
+    when = (u.time - UUID_EPOCH) / 1e7
+    mtime = struct.unpack_from('<Q', sfo, par_at + PARAMS_MTIME)[0]
+    if abs(when - mtime) > REVISION_SLACK:
+        return None
+    return {'revision': raw.hex(), 'time': when, 'mtime': mtime,
+            'commits': struct.unpack_from('<I', sfo, par_at + PARAMS_COMMITS)[0]}
+
+
+def uuid_le(raw):
+    """raw (16 bytes, a GUID's byte order) as a version-1 RFC 4122 UUID, or None when it isn't one."""
+    u = uuid.UUID(bytes_le=bytes(raw))
+    if u.version != 1 or u.variant != uuid.RFC_4122:
+        return None
+    return u
+
+
+def fresh_revision(sfo, now=None, rand=os.urandom):
+    """param.sfo as a game write would leave it at time now (Unix seconds, default the clock): SAVEDATA_REVISION a new
+    version-1 UUID (time now + REVISION_LAG, a random clock sequence, the node of the one it had: the console that wrote
+    the save), PARAMS' time now and its count one more; every other byte as it was. A time not after the save's own is
+    made one second after it, so the edited save is always the newer revision. Returns (param.sfo, {'old', 'new':
+    revision_of's dicts}), or (param.sfo unchanged, None) when revision_of can't read it."""
+    old = revision_of(sfo)
+    if old is None:
+        return sfo, None
+    now = int(time.time() if now is None else now)
+    if now <= old['mtime']:
+        now = old['mtime'] + 1
+    node = uuid_le(bytes.fromhex(old['revision'])).node
+    stamp = now * 10000000 + REVISION_LAG + UUID_EPOCH
+    seq = struct.unpack('<H', rand(2))[0] & 0x3FFF
+    new = uuid.UUID(fields=(stamp & 0xFFFFFFFF, (stamp >> 32) & 0xFFFF, ((stamp >> 48) & 0x0FFF) | 0x1000,
+                            0x80 | (seq >> 8), seq & 0xFF, node))
+    out = bytearray(sfo)
+    rev_at, par_at = _sfo_value(sfo, 'SAVEDATA_REVISION', 16), _sfo_value(sfo, 'PARAMS', 1024)
+    out[rev_at:rev_at + 16] = new.bytes_le
+    struct.pack_into('<Q', out, par_at + PARAMS_MTIME, now)
+    struct.pack_into('<I', out, par_at + PARAMS_COMMITS, min(old['commits'] + 1, 0xFFFFFFFF))
+    return bytes(out), {'old': old, 'new': revision_of(bytes(out))}
+
+
+def refresh_revision(top, now=None):
+    """fresh_revision on the folder top's sce_sys/param.sfo (a copy about to be encrypted, never a source kept for Undo),
+    written whole, when WOCKSTAR_FRESH_REVISION=1. Returns fresh_revision's info, or None when it is off, the folder
+    has no param.sfo or its revision isn't laid out as the PS5 writes it (left as it is)."""
+    if not fresh_revision_on():
+        return None
+    path = os.path.join(top, 'sce_sys', 'param.sfo')
+    try:
+        with open(path, 'rb') as f:
+            sfo = f.read()
+    except OSError:
+        return None
+    out, info = fresh_revision(sfo, now)
+    if info:
+        _replace(path, out)
+    return info
+
+
+def revision_line(name, info):
+    """The job log's line for refresh_revision: times and counts only, never the revision (its node is the console's ID)."""
+    if not info:
+        return 'Save revision of %s: kept as it was (%s=1 is off, or param.sfo has no revision the PS5 wrote).' % (
+            name, FRESH_REVISION_ENV)
+    return 'Save revision of %s: a new one, as a game save makes (Experimental): saved %s -> %s, commit %d -> %d.' % (
+        name, _utc(info['old']['mtime']), _utc(info['new']['mtime']), info['old']['commits'], info['new']['commits'])
+
+
+def _utc(t):
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
+
+
 def build_workspace(source, image, jsav, account, work, now=None):
     """The encrypt input for an edited save: the source image's whole decrypted folder (source: its sce_sys with param.sfo,
     keystone and icon0.png, chives.json, chives.dat), copied into work/ws/<image>, with the save file replaced by jsav,
     chives.dat's header made the newest (newer_chives) and its file given room for jsav packed (roomy_chives), its
     param.sfo made to declare the image's own size (normalize_allocation), and, when account isn't the one param.sfo
-    names, param.sfo's ACCOUNT_ID set to it. Zipped as app.encrypt_and_import zips a send-back: entries under "<image>/".
+    names, param.sfo's ACCOUNT_ID set to it; with WOCKSTAR_FRESH_REVISION=1 (Experimental) a new revision dated as the
+    header (refresh_revision). Zipped as app.encrypt_and_import zips a send-back: entries under "<image>/".
     Returns (zip path, {'time': the new header time, 'account', 'accountChanged', 'allocation': normalize_allocation's
-    report, for check_allocation_result})."""
+    report, for check_allocation_result, and 'revision', refresh_revision's info, when it gave one})."""
     problem = sce_sys_problem(source)
     if problem:
         raise EncSaveError(problem, 'in the decrypted copy')
@@ -650,6 +874,7 @@ def build_workspace(source, image, jsav, account, work, now=None):
     with open(os.path.join(ws, 'chives.dat'), 'wb') as f:
         f.write(chives)
     alloc = normalize_allocation(ws)
+    revision = refresh_revision(ws, when)
     sfo_path = os.path.join(ws, 'sce_sys', 'param.sfo')
     with open(sfo_path, 'rb') as f:
         sfo = f.read()
@@ -664,7 +889,10 @@ def build_workspace(source, image, jsav, account, work, now=None):
             for f in sorted(fs):
                 fp = os.path.join(root, f)
                 zf.write(fp, os.path.relpath(fp, ws_root).replace(os.sep, '/'))
-    return z, {'time': when, 'account': account, 'accountChanged': changed, 'allocation': alloc}
+    made = {'time': when, 'account': account, 'accountChanged': changed, 'allocation': alloc}
+    if revision:
+        made['revision'] = revision
+    return z, made
 
 
 def check_result(path, size):

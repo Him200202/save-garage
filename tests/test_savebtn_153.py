@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engine'))
 import app                                                # noqa: E402
 import drafts                                             # noqa: E402
 import test_platforms                                     # noqa: E402
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / 'ui' / 'app.js').read_text('utf-8')
@@ -41,7 +42,7 @@ def cut(js, start, end):
 
 
 def node(script):
-    r = subprocess.run([NODE, '-e', script], capture_output=True, text=True, timeout=60)
+    r = nodescript.run([NODE, '-e', script], capture_output=True, text=True, timeout=60)
     if r.returncode:
         raise AssertionError(r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
@@ -440,7 +441,7 @@ class Wiring(unittest.TestCase):
 
     def test_every_language(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 12)
+        self.assertEqual(len(files), 13)
         for s in self.NEW:
             self.assertNotIn('—', s)
             self.assertIn(s.split('{')[0], JS)
@@ -464,9 +465,10 @@ class Wiring(unittest.TestCase):
         self.assertIn('dkForget();', on)
         for part in ("safely('main', renderMain)", "safely('job', renderJob)", 'renderPending();', "safely('drafts', () => dkState(st))"):
             self.assertIn(part, on)
-        self.assertIn("try { onState(st); } catch (e) { console.error('State', e); }", cut(JS, '  async function poll() {', '\n  }\n'))
+        self.assertIn("try { onState(st); } catch (e) { console.error('State', e); window.SGBoot?.problem(e); }", cut(JS, '  async function poll() {', '\n  }\n'))
         bar = cut(JS, '  function renderPendingBar() {', '\n  // the bar leaves when')
-        self.assertIn('localErrLine(gate, s) + (isDirty ? saveAskLine(S.saveAsk, s) + saveWaitLine(st)', bar)
+        # 1.57.0 (pendslot-157): the question also when nothing is unsaved (Undo these edits, Discard of a save with saved edits)
+        self.assertIn("localErrLine(gate, s) + (isDirty || S.saveAsk?.kind === 'undo' ? saveAskLine(S.saveAsk, s) : '') + (isDirty ? saveWaitLine(st) : '')", bar)
         self.assertIn("busy = running() || !!S.saving", bar)
 
     def test_quit_and_restart_keep_the_drafts_first(self):

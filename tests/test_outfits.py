@@ -43,14 +43,16 @@ def signed(g):
 
 def inventory(who, owned=()):
     """One character's inventory: sp_player, the character's row (list 5), its weapon container, the wardrobe container
-    and one wardrobe-list row under it per owned garment (8 hex digits, catalogue items)."""
+    and one wardrobe-list row under it per owned garment (8 hex digits, catalogue items or the shop's vest)."""
     n = 0 if who == 'lucia' else 1
     root, base = (HIGH << 32) | (10 + n), 100 + 50 * n
     wardrobe = (HIGH << 32) | (base + 2)
     parents = [SP, root] + ([wardrobe] if owned else [])
     main = [(SP, 0, J('sp_player'), J('slotid_none'), 1), ((HIGH << 32) | base, 1, J('weapon_container'), J('slotid_weapon_container'), 1),
             (wardrobe, 1, J('wardrobe'), J('slotid_wardrobe'), 1)]
-    wear = [((HIGH << 32) | (base + 10 + k), 2, int(g, 16), int(items.ITEMS[int(g, 16)]['s'], 16), 1) for k, g in enumerate(owned)]
+    # a garment the catalogue doesn't offer is the shop's Body Armor vest (outfits.OWNED_ONLY), at the vest's wardrobe slot
+    wear = [((HIGH << 32) | (base + 10 + k), 2, int(g, 16),
+             int(items.ITEMS[int(g, 16)]['s'], 16) if int(g, 16) in items.ITEMS else items.VEST_WORN_SLOT, 1) for k, g in enumerate(owned)]
     chars = [(root, 0, J('character'), J('slotid_character_%d' % n), 1)]
 
     def lst(rows, extra=()):
@@ -171,7 +173,7 @@ class Data(unittest.TestCase):
         self.assertEqual(noted['l-cooties-ps5'], ['Fishnet leggings'])
         self.assertEqual(noted['l-ca6379ea-ps5'], ['Permanent gloves', 'Combat belt', 'Utility trousers (black)'])
         self.assertEqual(noted['l-e251a9c6-ps5'], ['Skull bandana', 'Permanent gloves', 'Wear it from a car trunk to keep the bandana'])
-        for code in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN'):   # every note translated
+        for code in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr'):   # every note translated
             tr = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'ui' / 'i18n' / (code + '.json')).read_text(encoding='utf-8'))
             for oid, notes in noted.items():
                 for n in notes:

@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import nodescript  # node scripts from a file, not -e (GitHub #280)
+
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / 'ui'
 APP = (UI / 'app.js').read_text('utf-8')
@@ -26,7 +28,7 @@ Q3 = UI / 'quality3d.js'
 
 def node(script, cwd=None, module=False, path=None):
     args = [NODE, str(path)] if path else [NODE, '--input-type=module', '-e', script] if module else [NODE, '-e', script]
-    r = subprocess.run(args, capture_output=True, text=True, timeout=60, cwd=cwd)
+    r = (subprocess.run if path else nodescript.run)(args, capture_output=True, text=True, timeout=60, cwd=cwd)
     if r.returncode:
         raise AssertionError(r.stderr or r.stdout)
     return json.loads(r.stdout.strip().splitlines()[-1])
@@ -350,7 +352,7 @@ class ThePage(unittest.TestCase):
         self.assertIn("m3dGuard('wardrobe')", APP)
         self.assertIn("host.addEventListener('sg-3d-lost', e => w3dLost(", APP)
         self.assertIn("m.setGuard?.(m3dGuard)", APP)
-        self.assertEqual(APP.count('${m3dQualitySel('), 7)           # Mod shop, Police, two Wardrobe views, View in 3D, Help, Merge Cars
+        self.assertEqual(APP.count('${m3dQualitySel('), 8)           # Police, two Wardrobe views, View in 3D, Help, Merge Cars, Car Editor Studio (the Mod shop's since 1.57.0), Weapon parts' gun
         self.assertIn("['3d-quality', 'The 3D view is slow, or the page reloads when a 3D view opens'", APP)
         js = (UI / 'viewer3d.js').read_text('utf-8')
         self.assertIn("addEventListener('webglcontextlost', this.onLost)", js)
@@ -369,7 +371,7 @@ class ThePage(unittest.TestCase):
             self.assertIn(s, APP)
             self.assertNotIn('—', s)
         files = sorted((UI / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 12)
+        self.assertEqual(len(files), 13)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))
             for s in new + [k for k in d if k.startswith('Pick a lighter 3D quality.') or k.startswith('Wockstar keeps your choice in this browser')]:

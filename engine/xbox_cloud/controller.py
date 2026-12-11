@@ -17,14 +17,18 @@ from . import backup, discovery, errors, uploads, workspaces
 from .common import GTA6_TITLE_ID, ToolError, read_json, require_gta6, safe_file, sha
 
 
-def gta_vi(name):
-    return re.sub(r'[^a-z0-9]', '', name.casefold()) in {'grandtheftautovi', 'grandtheftauto6', 'gtavi', 'gta6'}
+gta_vi = discovery.gta_vi_name
+# The Xbox app (Microsoft.GamingApp) as Windows' Start menu names it: Open Xbox app opens it (dispatch 'app')
+XBOX_APP = r'shell:AppsFolder\Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.App'
 
 
 # In an editor's session folder (1.53.0): the save each slot opened with, as the download held it (<slot>), and the sha256 of
 # what the editor last wrote into the download for it (<slot>.written), so an Undo puts the opened save back (prepare_edits)
 BASE_DIR = 'xbox-base'
 STAMP_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}_[0-9]{6}')
+OP_RE = re.compile(r'[0-9a-f]{32}')             # a send's or restore's folder in xbox-cloud/transfers
+KEPT_ID_RE = re.compile(r'd-(%s)|t-(%s)' % (STAMP_RE.pattern, OP_RE.pattern))
+KEPT_MAX = 200                                  # backups Restore an older save lists at most (the newest)
 
 
 def cloud_time(value):
@@ -63,6 +67,8 @@ class Controller:
         self.broker = self.storage = None
         self.identity = None
         self.games = []
+        self.found = {}                         # what the sign-in's discovery found (discovery.discover's report)
+        self.others = 0                         # downloads of other Xbox accounts kept in the data folder (restore_last)
         self.target = None
         self.batch = None
         self.saves = []
@@ -73,6 +79,7 @@ class Controller:
         self.restored = False
         self.sent = False                       # this download is the cloud read back after a send (adopt)
         self._pending = None                    # pending()'s answer, kept while the editable files stay as they are
+        self._kept = {}                         # read_kept()'s answers, by folder, while its backup.json stays the same
         atexit.register(self.close)
         try:
             self.restore_last()
@@ -89,7 +96,8 @@ class Controller:
     def public(self):
         with self.app.LOCK:
             return {'supported': os.name == 'nt', 'experimental': True, 'tested': False, 'identity': self.identity,
-                    'games': [{'id': g['id'], 'name': g['name']} for g in self.games],
+                    'games': [{'id': g['id'], 'name': g['name'], 'inHistory': bool(g.get('inHistory'))} for g in self.games],
+                    'otherDownloads': self.others if self.batch is None else 0,
                     'connected': self.storage is not None, 'batch': self.batch.name if self.batch else None,
                     'folder': str(self.batch) if self.batch else None, 'backupFolder': str(self.exported) if self.exported else None,
                     # newest save first, so a player's latest game save is at the top; a stable sort keeps the
@@ -113,17 +121,20 @@ class Controller:
         self.close()
         self.identity = self.target = None
         self.games = []
+        self.found = {}
         self.batch = self.editor = self.exported = self.restore_point = self.transfer = None
         self.saves = []
         self.restored = self.sent = False
         self.app.stage('xbox_signing_in')
         broker = self.broker_for()
         try:
-            games = [g for g in discovery.discover(broker) if g['ready'] and g['id'] == GTA6_TITLE_ID]
+            found = {}
+            games = [g for g in discovery.discover(broker, found) if g['ready'] and g['id'] == GTA6_TITLE_ID]
             self.identity = {'gamertag': broker.state.get('gamertag', ''), 'xuid': broker.state['xuid']}
-            self.games = games
+            self.games, self.found = games, found
         finally:
             broker.close()
+        self.app.log('Xbox sign-in: ' + discovery.summary(self.found, self.identity['gamertag']))
         self.restore_last(self.identity['xuid'])     # this account's last download, if it has one here
         self.app.stage('xbox_account_ready')
 
@@ -131,22 +142,49 @@ class Controller:
         from .native_bridge import NativeIdentity
         from .storage import Storage
         from .transport import Transport
+        from .transport import ServiceError
         game = next((g for g in self.games if g['id'] == title_id), None)
         if not game or not self.identity:
-            raise ToolError('xbox_game_missing')
+            raise errors.CodedError('xbox_game_missing', 'reason not_checked: no Xbox account was checked for GTA VI in '
+                                    'this session' if not self.identity else 'reason not_offered: title %s' % title_id[:12])
         require_gta6(game['target'])
         self.close()
         self.app.stage('xbox_connecting')
+        # what the sign-in found, so the details of anything that fails here say it too
+        self.app.log('Xbox sign-in: ' + discovery.summary(self.found, self.identity.get('gamertag', '')))
         broker = self.broker_for(game['target'])
         try:
             identity = NativeIdentity(broker)
-            storage = Storage(Transport(broker), identity, game['target'])
-            storage.list_containers()           # require actual cloud read permission, not a cached token
+            # the lock id of a send that may not have given the cloud's lock back is kept here (1.57.0, Storage.acquire_lock)
+            # a failed request goes to the job log with what it ran into, and a broker whose link failed is started
+            # again by the next request (Transport, 1.57.0, #264)
+            storage = Storage(Transport(broker, log=self.app.log), identity, game['target'], lock_file=self.root / 'locks.json')
+            try:
+                containers, _ = storage.list_containers()   # require actual cloud read permission, not a cached token
+            except ServiceError as e:
+                if e.status != 404:
+                    raise
+                containers = None
+            if not containers:
+                raise self.no_saves(game, 'HTTP 404' if containers is None else 'no saves (HTTP 200)')
         except Exception:
             broker.close()
             raise
         self.broker, self.storage, self.target = broker, storage, game['target']
         self.app.stage('xbox_connected')
+
+    def no_saves(self, game, cloud):
+        """Xbox cloud storage has no GTA VI saves for this account (1.57.0, fxtment, 1gorixxx): why, as far as Wockstar
+        can tell. GTA VI in this account's game history: the saves haven't reached the cloud
+        (xbox_cloud_not_found). Not in it either (xbox_game_not_played): the Xbox app is signed in to another account
+        than the one that plays GTA VI, or Xbox privacy settings hide the account's game history (confirmed for fxtment,
+        10 Dec 2026), so Title Hub left GTA VI out. The details name the account checked and what Title Hub gave, with
+        'history looks hidden' when it came back empty or refused (discovery.history_hidden)."""
+        listed = bool(game.get('inHistory'))
+        code, reason = ('xbox_cloud_not_found', 'cloud_empty') if listed else ('xbox_game_not_played', 'not_in_history')
+        tag = (self.identity or {}).get('gamertag', '')
+        detail = 'reason %s; cloud: %s; %s' % (reason, cloud, discovery.summary(self.found, tag))
+        return errors.CodedError(code, detail)
 
     def require_connection(self):
         if not self.storage:
@@ -232,6 +270,7 @@ class Controller:
         The raw backup is checked again (backup.verify) before it counts; a damaged or unfinished one is passed over."""
         if self.batch is not None:
             return
+        self.others = 0
         root = self.root / 'downloads'
         try:
             folders = sorted((p for p in root.iterdir() if STAMP_RE.fullmatch(p.name) and p.is_dir()), reverse=True)
@@ -241,6 +280,7 @@ class Controller:
             try:
                 w, b = workspaces.load(folder)
                 if xuid is not None and str(b['target'].get('xuid')) != str(xuid):
+                    self.others += 1            # another account's: kept, and the page says so (fxtment, 1.57.0)
                     continue
                 saves = self.story_saves(folder, b, w)
             except (OSError, ValueError, KeyError, TypeError, ToolError, self.app.xboxsave.XboxSaveError):
@@ -278,7 +318,15 @@ class Controller:
             raise ToolError('xbox_keys_missing')
         decoded = []
         for save in self.saves:
-            raw = safe_file(self.batch, save['dataPath']).read_bytes()
+            try:
+                raw = safe_file(self.batch, save['dataPath']).read_bytes()
+            except OSError:
+                # 1.56.0 (iDrankiz, #220): the editable save file this download listed is gone from disk (removed by
+                # the player, antivirus, or a cleanup tool between the download and opening the editor). Fail with a
+                # handled, named message instead of an unhandled FileNotFoundError that left the Edit step doing
+                # nothing. Nothing was sent or changed: this is only the read.
+                raise errors.CodedError('xbox_save_file_missing',
+                                        '%s (%s): %s' % (save['slot'], save.get('title') or '', save['dataPath'])) from None
             try:
                 jsav, _ = self.app.xboxsave.decode(raw, keys)
             except self.app.xboxsave.XboxSaveError as e:
@@ -290,6 +338,7 @@ class Controller:
         if len({s['slot'] for s, _ in decoded}) != len(decoded):
             raise ToolError('xbox_slot_mismatch')
         first, jsav = decoded[0]
+        xuid = self.note_owner()
         self.app.open_decrypted(first['slot'], jsav, first['title'], saved_at=first['savedAt'], in_job=True)
         session = Path(self.app.STATE['session'])
         slots = []
@@ -300,7 +349,10 @@ class Controller:
             (folder / save['slot']).write_bytes(jsav)
             slot = self.app.read_slot(name, folder, standalone=True)
             slot.update(subtitle=save['title'], savedAt=save['savedAt'], percent=save['percent'],
-                        xboxContainer=save['container'])
+                        xboxContainer=save['container'],
+                        # 1.58.0 (#306): its own name and note follow the Xbox account's slot (slotnotes.py)
+                        noteKey=self.app.slotnotes.key_for('xbox', xuid, save['slot']) if xuid else
+                        self.app.slotnotes.key_for('file', 'xbox/' + self.batch.name, save['slot']))
             slots.append(slot)
             base = session / BASE_DIR
             base.mkdir(exist_ok=True)
@@ -308,6 +360,15 @@ class Controller:
         self.app.STATE.update(slots=slots, fileCount=len(slots), xboxCloudSession=self.batch.name)
         self.editor = {k: self.app.STATE.get(k) for k in self.app.SESSION_FIELDS}
         self.app.stage('xbox_editor_ready')
+
+    def note_owner(self):
+        """The Xbox account (xuid) the open download is of, for its saves' own names and notes; None when unknown."""
+        try:
+            _, b = workspaces.load(self.batch)
+            xuid = b['target'].get('xuid')
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, ToolError):
+            xuid = (self.identity or {}).get('xuid')
+        return str(xuid) if xuid not in (None, '') else None
 
     def prepare_edits(self):
         """The editor's saved edits written into the download's editable files (each edited save encoded again, its
@@ -433,15 +494,152 @@ class Controller:
         self.show(save, h)
         self.app.stage('xbox_prepared')
 
-    def upload(self, restore=False):
+    # 1.58.0 (Discord thread 1580834813580021770, Xbox): a player wanted an older save back and couldn't find how. Restore
+    # backup only puts back the saves from before the last send, and in a download's folder the numbered folders
+    # (containers/0000, 0001 ... 0015: one per container of the cloud, in the cloud's order, so one per save slot, not
+    # backups of different times) and their numbered files (atoms/0000.bin, the Save Game Data, Save Game Header and the
+    # like) told them nothing; opening one gave "That file can't be opened here". Restore an older save (the Download
+    # step) lists what Wockstar keeps of this account's cloud saves: every complete download (downloads/<time>), and
+    # the backup each send or restore made of the cloud just before it wrote (transfers/<id>/before-upload). Newest
+    # first, each with its story saves as the game wrote them (slot, mission title, completion, the time the game saved,
+    # the save's own name and note), the folder and container names under Show details. put_back sends the saves
+    # ticked in one of them back, as Restore backup does (uploads, mode restore: the backup checked again, a fresh backup
+    # of the cloud first, which then is in the list too, and every save read back).
+    def kept_folders(self):
+        """[(id, folder, kind)] of the backups kept in the data folder. kind: 'download', or 'before-send' and
+        'before-restore' for a send's or restore's backup of the cloud before it wrote (its plan.json's mode)."""
+        out = []
+        try:
+            out += [('d-' + p.name, p, 'download') for p in (self.root / 'downloads').iterdir()
+                    if STAMP_RE.fullmatch(p.name) and p.is_dir()]
+        except OSError:
+            pass
+        try:
+            for p in (self.root / 'transfers').iterdir():
+                if not (OP_RE.fullmatch(p.name) and (p / 'before-upload').is_dir()):
+                    continue
+                try:
+                    mode = read_json(p / 'plan.json').get('mode')
+                except (OSError, ValueError, AttributeError):
+                    mode = None
+                out.append(('t-' + p.name, p / 'before-upload', 'before-restore' if mode == 'restore' else 'before-send'))
+        except OSError:
+            pass
+        return out
+
+    def read_kept(self, folder):
+        """A kept backup as the list shows it, or None when it isn't complete or can't be read: {'xuid', 'createdAt',
+        'saves': [{'container', 'slot', 'title', 'percent', 'savedAt', 'cloudAt'}], newest save first}. Only each
+        story save's header is read here (its first bytes), so a long list stays quick; put_back checks the whole
+        backup (backup.verify) before anything is sent."""
+        X = self.app.xboxsave
+        index = folder / 'backup.json'
+        try:
+            st = index.stat()
+        except OSError:
+            return None
+        seen = (st.st_mtime_ns, st.st_size)
+        hit = self._kept.get(str(folder))
+        if hit and hit[0] == seen:
+            return hit[1]
+        try:
+            b = read_json(index)
+            if b.get('schema') != 1 or b.get('complete') is not True:
+                return None
+            saves = []
+            for c in b['containers']:
+                atoms = {a['name']: a for a in c['atoms']}
+                if X.BLOB_DATA not in atoms or X.BLOB_HEADER not in atoms:
+                    continue
+                path = safe_file(folder, atoms[X.BLOB_DATA]['path'])
+                with path.open('rb') as f:
+                    head = f.read(X.HDR)
+                try:
+                    h = X.parse_header(head)
+                    X.check_story_header(h, path.stat().st_size)
+                except X.XboxSaveError:
+                    continue                    # settings, profile and unknown containers: in the backup, not listed
+                if h.version != X.XBOX:
+                    continue
+                save = {'container': c['container']['fileName'], 'slot': h.slot,
+                        'cloudAt': cloud_time(c['container'].get('clientFileTime'))}
+                self.show(save, h)
+                saves.append(save)
+            saves.sort(key=lambda s: s.get('savedAt') or '', reverse=True)
+            info = {'xuid': str(b['target'].get('xuid') or ''), 'createdAt': b.get('created_utc'), 'saves': saves}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, ToolError):
+            return None
+        self._kept[str(folder)] = (seen, info)
+        return info
+
+    def history(self):
+        """POST /api/xbox-cloud/backups: {'backups': [...], 'others': n}. The backups of the account signed in (or, before
+        a sign-in, of the download open), newest first, the first with newest: True; others counts those of other
+        Xbox accounts, kept here and not listed. Each: {'id', 'kind', 'createdAt', 'newest', 'open' (the download open
+        now), 'sent' and 'restore' (a download read back after a send or restore), 'folder', 'saves': [{'container',
+        'slot', 'title', 'percent', 'savedAt', 'cloudAt', 'note': the save's own {'name', 'note'} or None}]}."""
+        mine = (self.identity or {}).get('xuid') or (self.note_owner() if self.batch else None)
+        notes, items, others = self.app.note_store(), [], 0
+        for ident, folder, kind in self.kept_folders():
+            info = self.read_kept(folder)
+            if info is None:
+                continue
+            if mine and info['xuid'] != str(mine):
+                others += 1
+                continue
+            sent = {}
+            if kind == 'download' and (folder / 'sent.json').is_file():
+                try:
+                    sent = read_json(folder / 'sent.json')
+                    sent = sent if isinstance(sent, dict) else {}
+                except (OSError, ValueError):
+                    sent = {}
+                sent.setdefault('restore', False)
+            saves = []
+            for s in info['saves']:
+                key = self.app.slotnotes.key_for('xbox', info['xuid'], s['slot']) if info['xuid'] else None
+                saves.append(dict(s, note=notes.get(key) if key else None))
+            items.append({'id': ident, 'kind': kind, 'createdAt': info['createdAt'], 'folder': str(folder),
+                          'open': bool(self.batch) and Path(folder) == Path(self.batch), 'sent': bool(sent),
+                          'restore': bool(sent.get('restore')), 'saves': saves})
+        items.sort(key=lambda b: (b['createdAt'] or '', b['id']), reverse=True)
+        items = items[:KEPT_MAX]
+        for i, b in enumerate(items):
+            b['newest'] = i == 0
+        return {'backups': items, 'others': others}
+
+    def put_back(self, ident, containers):
+        """Restore an older save: the saves (containers) of a kept backup (its id from history) put back in the Xbox
+        cloud, in place of the saves of those slots there (upload, mode restore). Only story saves of that backup, of
+        the account connected."""
+        self.require_connection()
+        found = next(((f, k) for i, f, k in self.kept_folders() if i == ident), None) \
+            if isinstance(ident, str) and KEPT_ID_RE.fullmatch(ident) else None
+        info = found and self.read_kept(found[0])
+        if not info:
+            raise errors.CodedError('xbox_no_such_backup', 'backup %s' % (ident if isinstance(ident, str) else '?')[:60])
+        names = list(dict.fromkeys(containers)) if isinstance(containers, list) and all(isinstance(n, str) for n in containers) else []
+        story = {s['container'] for s in info['saves']}
+        if not names or any(n not in story for n in names):
+            raise errors.CodedError('xbox_no_such_slot', 'backup %s: %s' % (ident, ', '.join(map(str, names)) or 'no save chosen'))
+        if info['xuid'] != str(self.storage.identity.xuid):
+            raise errors.CodedError('xbox_backup_other_account', 'backup %s' % ident)
+        backup.verify(found[0])                 # every file of it as it was kept, before anything is sent
+        self.upload(True, (found[0], names, ident))
+
+    def upload(self, restore=False, point=None):
+        """Send the edits (restore False), or put saves of a backup back: the last send's backup (restore_point), or
+        point, (folder, containers, id) from Restore an older save (put_back, 1.58.0)."""
         self.require_connection()
         operation = uuid.uuid4().hex
         self.transfer = {'id': operation, 'status': 'running', 'restore': restore}
+        if point:
+            self.transfer['putBack'] = point[2]
         try:
             if restore:
-                if not self.restore_point:
+                if not (point or self.restore_point):
                     raise ToolError('xbox_no_restore')
-                root, selected = self.restore_point
+                root, selected = point[:2] if point else self.restore_point
                 if not (root / 'workspace.json').exists():
                     workspaces.create(root)
             else:
@@ -453,10 +651,10 @@ class Controller:
             directory = self.root / 'transfers' / operation
             uploads.prepare(root, selected, 'restore' if restore else 'edited', directory)
             journal = uploads.execute(self.storage, directory, directory / 'after-upload',
-                                      progress=lambda s: self.app.stage('xbox_uploading'))
+                                      progress=lambda s: self.app.stage('xbox_uploading'), wait=self.lock_wait)
             if not journal['cloud_verified']:
                 raise ToolError('xbox_readback_failed')
-            if not restore:
+            if not restore or point:                # a put-back is undone by Restore backup, as a send is
                 self.restore_point = (Path(journal['before']), selected)
             try:
                 self.adopt(journal, restore)
@@ -468,13 +666,27 @@ class Controller:
             self.app.stage('xbox_restored' if restore else 'xbox_uploaded')
         except Exception:
             self.transfer.update(status='error')
-            if not restore and 'directory' in locals() and (directory / 'journal.json').exists():
+            if (not restore or point) and 'directory' in locals() and (directory / 'journal.json').exists():
                 journal = read_json(directory / 'journal.json')
                 if journal.get('containers'):
                     before = Path(journal['before'])
                     backup.verify(before)
                     self.restore_point = (before, selected)
             raise
+
+    def lock_wait(self, seconds, attempt, tries):
+        """Another device holds the cloud's lock (uploads.take_lock, 1.57.0): wait before asking again, with the seconds
+        left in job.wait and the try in transfer.lockWait for the page's countdown. True when Cancel stopped it."""
+        with self.app.LOCK:
+            if self.transfer is not None:
+                self.transfer['lockWait'] = {'try': attempt, 'tries': tries}
+        self.app.stage('xbox_lock_wait')
+        try:
+            return self.app.pause(seconds)
+        finally:
+            with self.app.LOCK:
+                if self.transfer is not None:
+                    self.transfer.pop('lockWait', None)
 
     def adopt(self, journal, restore=False):
         """After a verified send or restore: the cloud as Wockstar read it back then (the journal's 'after' backup)
@@ -574,10 +786,21 @@ class Controller:
         return {'opened': True, 'path': str(target)}
 
     def dispatch(self, action, body):
+        if action == 'backups':                 # what is kept on this computer: read only, answered at once
+            with self.app.LOCK:
+                return self.history()
         if os.name != 'nt':
             raise self.app.Fail('xbox_windows_required')
         if action == 'app':
-            os.startfile(r'shell:AppsFolder\Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.App')
+            # 1.57.0 (jaycippedits, Discord, 1.56.0: Open Xbox app gave "Problem: internal ... FileNotFoundError(2, 'The
+            # system cannot find the file specified')"): Windows has no Xbox app for this Windows user (not installed, or
+            # its install is broken), so it can't open it. Its own card, with what Windows couldn't open in the details.
+            from .native_bridge import link_kind
+            try:
+                os.startfile(XBOX_APP)
+            except OSError as e:
+                raise self.app.Fail('xbox_app_not_found', 'Windows could not open the Xbox app (%s): %s'
+                                    % (link_kind(e), XBOX_APP)) from None
             return {'opened': True}
         if action == 'folder':
             if body.get('which') not in ('download', 'backup'):
@@ -588,11 +811,12 @@ class Controller:
                       'upload': self.upload, 'restore': lambda: self.upload(True), 'backup': self.choose_backup,
                       'prepared': lambda: self.import_prepared(str(body.get('container') or ''), bytes(body.get('data') or b'')),
                       'place': lambda: self.place(str(body.get('upload') or ''), body.get('save'), str(body.get('container') or '')),
-                      'leave': self.leave_editor}
+                      'leave': self.leave_editor,
+                      'putback': lambda: self.put_back(body.get('backup'), body.get('containers'))}
         if action not in operations:
             raise self.app.Fail('bad_request')
         # Writing to the cloud save needs the page's own confirmation in the request, never just a POST.
-        if action in ('upload', 'restore') and body.get('confirmed') is not True:
+        if action in ('upload', 'restore', 'putback') and body.get('confirmed') is not True:
             raise self.app.Fail('xbox_confirm_needed')
         def run():
             try:
@@ -602,6 +826,13 @@ class Controller:
             except ToolError as e:
                 # The broker's and the service's common failures get their own codes and messages (errors.py);
                 # anything else is still xbox_cloud_failed, with the reason in the job log's details.
+                # 1.57.0 (#264): whether Wockstar runs elevated goes in the details too (two players got past a link
+                # to the Xbox app that kept stopping by running it as administrator; the card reads this line)
+                from .native_bridge import admin_line
+                try:
+                    self.app.log(admin_line(self.storage.http.broker if self.storage else self.broker))
+                except Exception:
+                    pass
                 raise self.app.Fail(*errors.classify(e)) from None
             except self.app.xboxsave.XboxSaveError as e:
                 raise self.app.Fail(e.code, e.detail) from None

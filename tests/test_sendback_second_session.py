@@ -47,6 +47,7 @@ def reset_state():
     dt_source.POWER_REQUESTS.clear()
     dt_source.DATA_SEEN.clear()
     dt_source.DATA_REACHED.update(ipv6=None, answered=None, connections=0)
+    dt_source.V4_FALLBACK.update(on=False, since=None, address=None)
     dt_source.DATA_REACHED.pop('listener', None)
 
 
@@ -266,6 +267,9 @@ class SecondDataSession(unittest.TestCase):
                                              return_value=(C_KEY, S_KEY, C_NONCE, S_NONCE)))
             stack.enter_context(patch.object(dt_source, 'select_link_local', return_value=REACHABLE))
             stack.enter_context(patch.object(dt_source, 'local_global_ipv6', return_value=UNREACHABLE_GLOBAL))
+            # this computer has a global IPv6 address there (1.57.0: note_no_global_ipv6 reads the adapters itself)
+            stack.enter_context(patch.object(dt_source, 'adapter_global_ipv6',
+                                             return_value=('eth0', [ipaddress.ip_address(UNREACHABLE_GLOBAL)])))
             stack.enter_context(contextlib.redirect_stdout(out))
             threading.Thread(target=command_loop, daemon=True).start()
             try:

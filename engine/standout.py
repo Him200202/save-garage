@@ -39,8 +39,8 @@ BY_PRESET = {preset: (model, preset) for model, preset in ALL}
 # inside its own mission, so an owned copy cannot carry it. Wockstar still writes the game's real configuration (its
 # model, base spec, item, V_PRESET and part list), but the game paints the added car in the model's base paint. The
 # Charred Toros is the game's toros_cmp_san4san_drug_house_preset1 (a nameless San4San campaign preset, base paint
-# 0xff012433): its gold body and scorched rear are a mission look, not part of the preset's parts and not a colour Save
-# Garage writes (garage.py: the factory paint word is not proven, so none is written). The game's gold Toros a player
+# 0xff012433): its gold body and scorched rear are a mission look, not part of the preset's parts and not a colour Wockstar
+# writes (garage.py: the factory paint word is not proven, so none is written). The game's gold Toros a player
 # can keep is the Lustrous Toros (toros_unique_leaflinks_golden_preset1), offered as a game variant.
 RECIPE_NOTES = {
     (0xba5334ac, 0x842a9a8f): (
@@ -103,7 +103,20 @@ def checksum(model, preset, recipe):
     return zlib.crc32(json.dumps(values, separators=(',', ':')).encode('ascii'))
 
 
+# WRONG_FACING_CAPTURES (GitHub #228): captures shot from the car's right, so the car faces the opposite way to every
+# other standout photo and to the carpics renders (which are all a 3/4 front LEFT view). Wockstar does not show these
+# two; the Garage falls back to the correctly oriented carpics render for them (ui/app.js gaPic). The files stay on disk
+# (DKSus17's own); they are simply not offered until a left-facing recapture replaces them.
+WRONG_FACING_CAPTURES = frozenset({
+    (0xd3be5f0c, 0x9cf77514),   # '97 Penumbra FF (Snapmatic)
+    (0x0bba2261, 0x0f7cea84),   # Yago's Elegy
+})
+
+
 def picture(model, preset):
-    """The capture's file name in ui/art/standouts (DKSus17's own, on his PS5), or None for the vehicle icon."""
+    """The capture's file name in ui/art/standouts (DKSus17's own, on his PS5), or None for the vehicle icon or a
+    carpics render (a capture in WRONG_FACING_CAPTURES is skipped, so the Garage shows the render instead)."""
+    if (model, preset) in WRONG_FACING_CAPTURES:
+        return None
     name = '%08x-%08x.webp' % (model, preset)
     return name if (ART / name).is_file() else None

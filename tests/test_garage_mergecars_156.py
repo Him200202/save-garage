@@ -10,8 +10,10 @@ copy of a real save (a donor model's part word written onto a parked car, one ow
 recomputed right, a game-written save re-reads, a second apply a no-op, a tracker word refused, no Experimental
 needed); and the page's request and 3D wiring (pmRequest -> mmSwaps, the Merge Cars tab, viewer3d mmPick/fitForeign,
 and the in-app credit to expcodes)."""
+import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -199,7 +201,7 @@ class ThePage(unittest.TestCase):
         self.assertIn('const mmSwaps = Object.entries(g.mm || {}).map(', app)
         self.assertIn('...(mmSwaps.length ? {mmSwaps} : {})', app)
         # Merge Cars is its own Garage sub tab, separate from the Mod shop (studio)
-        self.assertIn("['merge', 'Merge Cars', 'sparkles'", app)
+        self.assertIn("['merge', 'Car Editor Studio', 'wrench'", app)    # 1.57.0: the tab opens the studio (expcodes' flow), the one car editor
         self.assertIn("sub === 'merge' ? mmEditor(s, plan)", app)
         # the 3D side: click a part and fit a foreign part
         self.assertIn('mmPick(x, y)', viewer)
@@ -209,8 +211,118 @@ class ThePage(unittest.TestCase):
         self.assertIn('keep a backup of your save', app)
         for f in ('app.js', 'garage3d.js', 'viewer3d.js'):
             if shutil.which('node'):
-                r = subprocess.run(['node', '--check', str(ROOT / 'ui' / f)], capture_output=True, text=True)
+                r = subprocess.run(['node', '--check', str(ROOT / 'ui' / f)], capture_output=True, text=True, encoding='utf-8', errors='replace')
                 self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class ButtonsAreWired(unittest.TestCase):
+    """Two users reported on 1.56.0 that the Garage "Merge Cars" controls "do nothing when clicked". The feature is the
+    My Mods port (its Garage sub-tab mmEditor, plus pmAct/geAct/pmSelect). This is the same class of bug as GitHub #221
+    (the Share & import tab that "did nothing" because its render threw): a control that looks live but silently no-ops.
+
+    Guard here: the Merge Cars sub-tab routes to mmEditor and has a GA3_LEAD entry (so opening it cannot destructure
+    undefined and throw, the #221 failure), and every data-act button the Merge Cars UI renders resolves to a real
+    branch in its click handlers (pmAct for pm-*, geAct for ge-*). A rendered action with no handler branch is a dead
+    button, which is exactly how "the button does nothing" looks to a user. The actions are pure My Mods (pm-*) plus the
+    shared 3D-editor ones (ge-*); both handlers live in ui/app.js."""
+    @classmethod
+    def setUpClass(cls):
+        cls.app = (ROOT / 'ui' / 'app.js').read_text('utf-8')
+
+    def _fn_body(self, name):
+        """The source of the function `name`, from its 'function name(' to the next top-level 'function ' (functions in
+        app.js are indented two spaces inside the IIFE, so a two-space 'function' marks the next one)."""
+        i = self.app.index('function %s(' % name)
+        nxt = self.app.index('\n  function ', i + 1)
+        return self.app[i:nxt]
+
+    def test_merge_tab_opens(self):
+        # the sub-tab is routed to its editor and (the #221 lesson) has a lead, so opening it renders instead of throwing
+        self.assertIn("sub === 'merge' ? mmEditor(s, plan)", self.app)
+        self.assertIn("['merge', 'Car Editor Studio', 'wrench'", self.app)    # 1.57.0: the tab opens the studio
+        lead = self.app[self.app.index('const GA3_LEAD = {'):]
+        lead = lead[:lead.index('\n  };')]
+        self.assertIn('merge:', lead)
+
+    def test_every_merge_button_has_a_handler(self):
+        # the actions the handlers answer to: pm-* in pmAct, ge-* in geAct (each a `=== 'pm-x'`/`'ge-x'` or an includes-list)
+        pm_body, ge_body = self._fn_body('pmAct'), self._fn_body('geAct')
+        handled = set(re.findall(r"'(pm-[a-z0-9-]+)'", pm_body)) | set(re.findall(r"'(ge-[a-z0-9-]+)'", ge_body))
+        # every pm-/ge- action the page renders: the literal data-act="..." buttons, plus the two the part tiles build
+        # dynamically (pmTiles' last argument: pm-own for the car's own parts, pm-pick for a donor's parts)
+        rendered = set(re.findall(r'data-act="(pm-[a-z0-9-]+|ge-[a-z0-9-]+)"', self.app))
+        rendered |= set(re.findall(r"pmTiles\([^;]*?,\s*'(pm-[a-z0-9-]+)'\)", self.app))
+        self.assertIn('pm-pick', rendered)   # the donor-part tile is really built (the main "add a merged part" button)
+        self.assertIn('pm-own', rendered)
+        missing = sorted(a for a in rendered if a not in handled)
+        self.assertEqual(missing, [], 'Merge Cars / 3D-editor buttons with no handler branch (they would do nothing): %r' % missing)
+
+
+LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr']
+# the five new UX-clarity strings, verbatim as ui/app.js uses them (curly apostrophe U+2019)
+MM_NO_CATALOGUE = ('Merge Cars fits parts from Wockstar’s 3D parts catalogue, and that catalogue hasn’t '
+                   'loaded. Until it does, picking a part here does nothing, because the parts come from it. An offline '
+                   'connection, or a firewall, antivirus or network filter blocking savegarage.dev, is the usual reason.')
+MM_CATALOGUE_LOADING = 'Loading the 3D parts catalogue. Merge Cars needs it before you can pick parts.'
+MM_CAR_NO_3D = 'This car has no 3D model yet, so there are no parts to merge onto it here.'
+EXP_WHAT = ('Parts and liveries you fit from another car are saved even with Experimental off. Only changes to this '
+            'car’s own parts need Experimental.')
+EXP_FIX = ('Turn on Experimental at the top of the Garage tab to change this car’s own parts too. Parts from '
+           'other cars are saved either way.')
+NEW_STRINGS = [MM_NO_CATALOGUE, MM_CATALOGUE_LOADING, MM_CAR_NO_3D, EXP_WHAT, EXP_FIX]
+
+
+class UxClarity(unittest.TestCase):
+    """The "Merge Cars button does nothing" follow-up (branch mergefix-156). Two message changes so a control that
+    silently no-ops is explained:
+
+    1) When Save Garage's 3D parts catalogue (the assets manifest) has not loaded, the My Mods Workbench is inert: a
+       pick stages nothing because src.gv is falsy. The empty state used to be a bare "Load the 3D view"; it now routes
+       through mmNoParts, which names the real reason (the catalogue failed, with a Try again; it is still loading; or
+       this car has no 3D model) and, for a failure, that an offline or blocked connection to the 3D assets is why.
+    2) The Experimental-off caveat on the Merge Cars tab used to read as if nothing would save. It now says fitting
+       another car's parts DOES save with Experimental off, and only this car's own-part changes need Experimental."""
+    @classmethod
+    def setUpClass(cls):
+        cls.app = (ROOT / 'ui' / 'app.js').read_text('utf-8')
+
+    def _fn_body(self, name):
+        i = self.app.index('function %s(' % name)
+        return self.app[i:self.app.index('\n  function ', i + 1)]
+
+    def test_catalogue_prerequisite_replaces_bare_load_message(self):
+        # the Workbench empty guard routes to mmNoParts instead of the bare "Load the 3D view" that left a pick unexplained
+        self.assertIn('if (!src.gv || !ids.length || !G3D_MOD_SYNC) return mmNoParts(src);', self.app)
+        self.assertNotIn('Load the 3D view (left) to use My Mods on this car.', self.app)
+        body = self._fn_body('mmNoParts')
+        # the three states are told apart: failed (offline/blocked, with Try again), still loading, no 3D model for this car
+        self.assertIn('M?.error || M?.failed', body)
+        self.assertIn('m3dFailNote', body)
+        self.assertIn('m3d-retry', body)                       # a real action (handled at data-act="m3d-retry"), not a dead button
+        for const in ('MM_NO_CATALOGUE', 'MM_CATALOGUE_LOADING', 'MM_CAR_NO_3D'):
+            self.assertIn(const, body)
+        # the failure message names the real cause rather than just "load the view"
+        self.assertIn(MM_NO_CATALOGUE, self.app)
+        self.assertIn('An offline connection, or a firewall, antivirus or network filter blocking savegarage.dev', self.app)
+
+    def test_experimental_note_distinguishes_donor_merges_from_own_parts(self):
+        # the Merge Cars tab's Experimental-off note: donor merges save either way, only own-part changes need Experimental
+        self.assertIn(EXP_WHAT, self.app)
+        self.assertIn(EXP_FIX, self.app)
+        self.assertIn('Parts from other cars are saved either way.', self.app)
+        # the old wording that implied nothing saves is gone from Merge Cars; 1.57.0 (studiomerge): the Mod shop it stayed in
+        # is the Car Editor Studio now, which says what Merge Cars says (its merges save with Experimental off too)
+        self.assertEqual(self.app.count('Mods and liveries aren’t written while Experimental is off.'), 0)
+        self.assertEqual(self.app.count(EXP_WHAT), 2)
+
+    def test_new_strings_translated_in_all_thirteen_languages(self):
+        for s in NEW_STRINGS:
+            for lang in LANGS:
+                d = json.loads((ROOT / 'ui' / 'i18n' / ('%s.json' % lang)).read_text('utf-8'))
+                self.assertIn(s, d, (lang, s[:40]))
+                self.assertTrue(d[s], (lang, s[:40]))
+                self.assertNotIn('—', d[s], (lang, s[:40]))   # no em dash
+                self.assertNotIn('–', d[s], (lang, s[:40]))   # no en dash
 
 
 if __name__ == '__main__':

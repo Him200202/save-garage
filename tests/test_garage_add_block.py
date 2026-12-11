@@ -20,6 +20,7 @@ import synth  # noqa: F401  (adds engine/ to sys.path)
 import test_garage_upgrades as tu
 import featurelib as fl
 import garage
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UI = ROOT / 'ui' / 'app.js'
@@ -27,7 +28,7 @@ P = '/home/helm/projects/gta-6-save/research_scratch/'
 REAL = P + 'local_save_structure/data/decrypted-original/sdimg_sce_sdmemory/memory.dat'
 PARKING = P + 'local_save_structure/data/decrypted-original/sdimg_SAVEDATASARC0004/SARC0004'   # garages full, parking free
 MEGA = P + 'megasave/dec/sdimg_sce_sdmemory/sdimg_sce_sdmemory/memory.dat'                      # 40 vehicles, 2 spots free
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr')
 
 
 def model(b):
@@ -88,7 +89,8 @@ let EXP = false, VEH = 0, MAIN = null, PARK = null;
 const gaVehicles = () => VEH, gaTarget = () => null, gaExpOn = () => EXP;
 const gaSpotFor = (file, plan) => plan.firstFree(false) || (gaExpOn(file) ? plan.firstFree(true) : null);
 const esc = s => String(s), nf = {format: n => String(n)};
-eval(grab('gaAddBlock') + grab('gaBlockNote'));
+const gaDraft = () => ({add: {}, remove: {}}), gaLooseId = v => v?.guid ? `guid:${v.guid}` : (v?.key || '');   // garagelimit-157: gaOffSpot
+eval(grab('gaAddBlock') + grab('gaOffSpot') + grab('gaBlockNote'));
 const plan = {firstFree: withParking => MAIN || (withParking ? PARK : null)};
 S.garage.f = {maxVehicles: 40};
 const out = {};
@@ -108,7 +110,7 @@ class Page(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('node'), 'Node is not on this computer')
     def test_the_reason_named(self):
-        out = json.loads(subprocess.run(['node', '-e', NODE, str(UI)], capture_output=True, text=True, check=True).stdout)
+        out = json.loads(nodescript.run(['node', '-e', NODE, str(UI)], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(out['limit'][0], 'limit')
         self.assertIn('The phone lists at most 40 vehicles, and this save has 40 with your picks.', out['limit'][1])
         self.assertIn('even with spots free', out['limit'][1])
@@ -131,7 +133,7 @@ class Page(unittest.TestCase):
         self.assertIn("save_parking_only:", js)
         self.assertIn('Only with Experimental on', js)
 
-    def test_twelve_languages(self):
+    def test_thirteen_languages(self):
         keys = ['The phone lists at most {0} vehicles, and this edit would go past that.',
                 'Impounded cars, cars in storage and edition cars waiting for delivery count too.',
                 'Remove a car under Your garages to add another.',

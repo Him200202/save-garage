@@ -16,7 +16,7 @@ thing the user double-clicks. It:
 1. picks a **random free port** (never the fixed 7283) and a **random
    48-character session token**,
 2. starts the engine (`WockstarEngine.exe --no-browser`) as its child with
-   `WOCKSTAR_PORT`, `WOCKSTAR_TOKEN`, `WOCKSTAR_SHELL=windows/1.56.0`,
+   `WOCKSTAR_PORT`, `WOCKSTAR_TOKEN`, `WOCKSTAR_SHELL=windows/1.58.0`,
    `WOCKSTAR_LIFELINE=stdin`, `WOCKSTAR_DESKTOP=1`, `WOCKSTAR_NO_BROWSER=1`,
 3. waits until the engine answers `/api/state`, then shows the editor in a
    plain window titled **Wockstar** with the red-avatar icon — no address
@@ -67,9 +67,11 @@ the table. What changes is what the user sees and what is reachable:
 ## Folder layout (after packaging)
 
 ```
-Wockstar.exe          <- this shell (what the user double-clicks)
+Wockstar.exe          <- this shell (what the user double-clicks), FIXED: updates never replace it
 WockstarEngine.exe    <- the PyInstaller engine, renamed from Wockstar.exe
 _internal/            <- the engine's bundled Python + libraries
+build.json            <- flavour, version, shellMin
+pinned/               <- the exact 1.55.0 engine zip (pinned/README.md in the repo)
 ```
 
 The reskin itself is untouched: same banner, same "GTAVI Story Modification"
@@ -106,18 +108,32 @@ uploads two artifacts:
 - WebView2 cache/cookies live in `%LOCALAPPDATA%\Wockstar\webview2`.
 - The editor's own data stays in `%LOCALAPPDATA%\Wockstar`, as before.
 
-## Self-update and offline rollback (1.56.0)
+## Self-update, offline rollback and pinned 1.55.0 (1.58.0)
 
 Before starting the engine, the shell checks `%LOCALAPPDATA%\Wockstar\update\`
 (all local files, no network in the shell):
 
 - `staged\` — an update the engine downloaded from the Him200202/save-garage
-  fork and verified against Wockstar's own signing key. The shell snapshots
-  the installed build into `previous\`, swaps the staged build in (the
-  running shell exe is renamed out of the way first), starts the engine and
-  health-checks `/api/state` for the new version. If it does not come up,
-  the previous build is put back automatically and that version is not
-  tried again.
+  fork and verified against Wockstar's own signing key. The shell checks
+  every staged file still hashes to what the engine verified, snapshots the
+  installed build into `previous\`, swaps the staged **engine** in
+  (`WockstarEngine.exe`, `_internal\`, `build.json` only — the shell is
+  fixed, so a zip's `Wockstar.exe` and `pinned\` are ignored), starts the
+  engine and health-checks `/api/state` for the new version. If it does not
+  come up, the previous build is put back automatically and that version is
+  not tried again. A release whose `shellMin` is newer than this shell is
+  never staged or swapped: the page says to download it manually.
+- `active.json` — `current` or `pinned-1.55.0`. The exact 1.55.0 engine is
+  unpacked once from the install's `pinned\` seed (hash-checked, per-file
+  manifest, re-seeded if damaged) into
+  `%LOCALAPPDATA%\Wockstar\versions\pinned-1.55.0`, outside `update\`
+  altogether, and started where it sits; no update, rollback or journal
+  recovery touches it, and no staged update is applied under it. The
+  window's native **Version** menu (Current / Pinned 1.55.0) is always
+  there, including on 1.55.0 whose page has no way back; switching is
+  refused while a task runs, backs up `config.json`, and each engine gets
+  its own WebView2 folder. If the pin does not come up, the shell goes back
+  to the current version by itself.
 - `rollback.json` — written by **Go back to previous version** in the app.
   The shell swaps `previous\` back in. **Fully offline**: the previous build
   is kept whole on the PC, so rollback needs no GitHub, no Save Garage and

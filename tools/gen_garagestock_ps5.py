@@ -24,8 +24,8 @@ WHAT IS CHECKED, PER CAR
     part and in order (vehicles.json: a named part is joaat(<name>)), so the list is the game's, not an editor's;
   * no tracker word or tracker item and no upgrade word (nitrous and the three tokens gen_garagedata.py strips) is in it.
 WHAT IS LEFT OUT OF THE PARTS: the marker 0x41c9fac3, as from every stock build.
-WHAT SAVE GARAGE WRITES: the model's base spec and item, these parts and V_PRESET 0 (preset 0 here), the way Save
-Garage writes the PS5-tested Enforcer Coquette (garage.py POLICE VARIANTS); config 0, as no game configuration hash is
+WHAT WOCKSTAR WRITES: the model's base spec and item, these parts and V_PRESET 0 (preset 0 here), the way Wockstar
+writes the PS5-tested Enforcer Coquette (garage.py POLICE VARIANTS); config 0, as no game configuration hash is
 known for it (the standout picker of pull request #92 keys standouts by preset, which no row here carries).
 """
 import json

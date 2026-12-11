@@ -66,14 +66,26 @@ NOTES_LIMIT, TITLE_LIMIT = 20000, 120   # characters of a release's notes and na
 MANUAL_GAP = 10                         # a manual check this soon after the last one just shows that one
 SUMS, SIG = 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig'
 API_LIMIT, SUMS_LIMIT, SIG_LIMIT = 1 << 20, 64 << 10, 1024
-ASSET_LIMIT = 300 << 20                 # the largest download accepted (the Windows app zip carries shell + engine)
-MAX_FILES, MAX_FILE, MAX_TOTAL = 20000, 300 << 20, 900 << 20      # what an archive may unpack to
+# The largest download accepted, and what an archive may unpack to. Sized with years of headroom, not to today's
+# build, so a much newer release is never refused for growing: the 1.55.0 Windows app zip was 99,665,297 bytes
+# (226,274,780 unpacked, its self-contained shell alone 163,036,427), and every app zip now also carries the
+# 32,387,022-byte pinned 1.55.0 engine (pinned/README.md).
+ASSET_LIMIT = 500 << 20
+MAX_FILES, MAX_FILE, MAX_TOTAL = 20000, 400 << 20, 1500 << 20
 ASSETS = {'windows': 'Wockstar-{v}-windows-x64.zip', 'macos': 'Wockstar-{v}-macos.zip',
           'linux': 'Wockstar-{v}-linux-x64.tar.gz',
           # the desktop app (shell Wockstar.exe + WockstarEngine.exe + _internal + build.json, in a Wockstar folder):
           # staged here, swapped in by the shell before the engine starts (desktop/WockstarShell/Program.cs)
           'windows-app': 'Wockstar-{v}-windows-x64-app.zip'}
 LAUNCHERS = {'windows': 'Start Wockstar.bat', 'macos': 'Start Wockstar.command'}
+# The pinned 1.55.0 engine (pinned/README.md): the exact 1.55.0 WockstarEngine.exe + _internal, kept beside every
+# Windows app install (pinned/) and unpacked by the shell into <data>/versions/pinned-1.55.0, where no update,
+# rollback or crash recovery ever touches it. This module only reports it and writes the switch marker
+# (<data>/update/active.json); the shell does the seeding, the launching and the way back.
+PINNED_VERSION = '1.55.0'
+PINNED_ID = 'pinned-1.55.0'
+PINNED_ZIP = 'wockstar-1.55.0-engine.zip'
+PINNED_ZIP_SHA256 = '2ff39d7fb6f3a64fa98d56b2cc44ae564f25af7b0b2b891dc17037f11ba35d50'
 # The desktop app's program, which takes the launcher's place in its folder. Such a folder holds the program and app/
 # only: an update installs app/ as usual, never replaces the program, and leaves the zip's launcher and README.txt out.
 SHELLS = {'windows': 'Wockstar.exe'}
@@ -100,8 +112,9 @@ LINUX_TOP = ('Wockstar', '_internal', 'build.json')               # what a Linux
 
 class UpdateError(Exception):
     """Why an update stopped. code is one of: check_failed, network, unsigned, bad_signature, bad_version, no_asset,
-    bad_checksum, too_large, bad_archive, bad_package, disk, install_failed, start_failed, internal, and cancelled (a
-    download that ended because automatic updates were turned off or the version was skipped)."""
+    bad_checksum, too_large, bad_archive, bad_package, disk, install_failed, start_failed, internal, tls_revocation_check
+    (Windows couldn't check a certificate's revocation, garlic.revocation_failure), and cancelled (a download that ended
+    because automatic updates were turned off or the version was skipped)."""
 
     def __init__(self, code, detail=''):
         super().__init__('%s: %s' % (code, detail) if detail else code)
@@ -247,6 +260,12 @@ def shell_ok(build):
         return True
     have = shell_version()
     return bool(parse_version(need) and have and not newer(need, have))
+
+
+def needs_newer_shell(layout, build):
+    """Whether a release's shellMin is newer than the app window running this. The Windows app's shell is fixed --
+    an in-app update never replaces Wockstar.exe -- so such a release can only be downloaded by hand."""
+    return (layout.flavour == 'windows-app' or shell_install(layout)) and not shell_ok(build)
 
 
 def _names(v):
@@ -469,7 +488,16 @@ class Fetcher:
     by piece; -q keeps a ~/.curlrc out of it."""
 
     def __init__(self, proxy='', curl=None, user_agent=None):
-        self.proxy = proxy or ''
+        # Sanitise the proxy exactly as the GarlicSaves sign-in does (garlic.clean_proxy): a blank, whitespace or
+        # otherwise unusable value becomes '' so get() hands curl no -x at all and goes direct, rather than a bad -x
+        # that makes curl die (exit 43/5) and the Xbox key download or an update fail (GitHub #190, #209). garlic is
+        # imported here, not at module top, so bootstrap.py's minimal import closure (updater + ed25519, which installs
+        # an update without the rest of engine/ present) is unchanged; a Fetcher is only ever built in the running app,
+        # where garlic.py is there.
+        import garlic
+        self._garlic = garlic                   # revoke_args and revocation_failure in get(): the same as every other curl
+        self._run = garlic.subprocess           # curl, or engine/curlshim.py with WOCKSTAR_HTTP=python (garlic.py)
+        self.proxy = garlic.clean_proxy(proxy)
         self.curl = curl or curl_path()
         self.user_agent = user_agent or USER_AGENT
 
@@ -477,14 +505,20 @@ class Fetcher:
         """stop(): checked as the body arrives; when it says so the download ends with UpdateError('cancelled')."""
         check_url(url)
         proto = '=https' if url.startswith('https://') else '=http'
-        cmd = [self.curl, '-q', '-sS', '-f', '-L', '--max-redirs', '5', '--proto', proto, '--proto-redir', proto,
-               '--connect-timeout', '10', '-m', str(int(timeout)), '--speed-limit', '1000', '--speed-time', '60',
-               '--max-filesize', str(limit), '-A', self.user_agent, '-H', 'Accept: ' + accept]
+        # Windows: --ssl-revoke-best-effort when its curl knows it (garlic.revoke_args): a revocation server the
+        # network blocks no longer fails the download, a revoked certificate still does
+        cmd = [self.curl, '-q', '-sS'] + self._garlic.revoke_args(self.curl) + [
+            '-f', '-L', '--max-redirs', '5', '--proto', proto, '--proto-redir', proto, '--connect-timeout', '10',
+            '-m', str(int(timeout)), '--speed-limit', '1000', '--speed-time', '60', '--max-filesize', str(limit),
+            '-A', self.user_agent, '-H', 'Accept: ' + accept]
         if self.proxy:
             cmd += ['-x', self.proxy]
         cmd.append(url)
         try:
-            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NOWIN)
+            # curl's environment as the sign-in's (garlic.curl_env, 1.58.0): a broken proxy variable curl would read
+            # itself is cleaned or left out, as the -x above is
+            p = self._run.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NOWIN,
+                                env=self._garlic.curl_env())
         except OSError as e:
             raise UpdateError('network', 'curl: %s' % e)
         watchdog = threading.Timer(timeout + 15, p.kill)
@@ -519,7 +553,9 @@ class Fetcher:
         if rc == 63:
             raise UpdateError('too_large', 'over %d bytes' % limit)
         if rc != 0:
-            raise UpdateError('network', 'curl exit %d: %s' % (rc, err.decode('utf-8', 'replace').strip()[:160]))
+            said = err.decode('utf-8', 'replace').strip()
+            why = 'tls_revocation_check' if self._garlic.revocation_failure(rc, said) else 'network'
+            raise UpdateError(why, 'curl exit %d: %s' % (rc, said[:160]))
         return b''.join(chunks)
 
 
@@ -789,7 +825,7 @@ def staged_info(update_dir, layout):
         return None
     if layout.flavour in ('windows', 'macos') and (st.get('build') or {}).get('runtime') != layout.build.get('runtime'):
         return None                             # staged by a copy with another Python runtime (they share the data folder)
-    if shell_install(layout) and not shell_ok(st.get('build') or {}):
+    if needs_newer_shell(layout, st.get('build') or {}):
         return None                             # staged by the zip or a newer desktop app: needs a newer shell
     files = st.get('files')
     return st if isinstance(files, dict) and files else None
@@ -805,7 +841,8 @@ def hash_file(path):
 
 def stage(fetch, source, layout, rel, update_dir, progress=None, key=None, stop=None, phase=None):
     """Download, check and unpack release `rel` (from latest_release) into <update_dir>/staged.
-    Returns 'ready', or 'manual' when it needs a new Python runtime and has to be downloaded by hand. phase('verify') is
+    Returns 'ready', 'manual' when it needs a new Python runtime, or 'manual_shell' when its shellMin is newer than
+    the app window running this; either way it has to be downloaded by hand and nothing is staged. phase('verify') is
     called once the download is in, before its checksum and contents are checked."""
     if layout.flavour == 'windows-app' and (layout.build or {}).get('wockstar') is not True:
         raise UpdateError('bad_package', 'not a Wockstar desktop app build')
@@ -850,8 +887,8 @@ def stage(fetch, source, layout, rel, update_dir, progress=None, key=None, stop=
         archive.unlink()
         if flavour in ('windows', 'macos') and build['runtime'] != layout.build.get('runtime'):
             return 'manual'
-        if shell_install(layout) and not shell_ok(build):
-            return 'manual'                     # it needs a newer desktop app, which is installed by hand
+        if needs_newer_shell(layout, build):
+            return 'manual_shell'               # it needs a newer app window, which is installed by hand
         write_json(tree / 'staged.json', {'version': v, 'flavour': flavour, 'asset': name, 'sha256': listed[name],
                                           'build': build, 'files': files, 'staged': int(time.time()), 'attempts': 0})
         old = upd / 'staged'
@@ -874,7 +911,7 @@ def stage(fetch, source, layout, rel, update_dir, progress=None, key=None, stop=
 
 
 # ---------------------------------------------------------------- the background check
-FINAL = ('runtime',)                    # an "available" error that installing here can't get past
+FINAL = ('runtime', 'shell')            # an "available" error that installing here can't get past
 
 
 class Updater:
@@ -921,7 +958,8 @@ class Updater:
         elif isinstance(bad, dict) and newer(bad.get('version'), version):
             self.st.update(status='failed', latest=bad['version'], error=bad.get('reason') or 'start_failed', final=True)
         elif newer(rec.get('manual'), version):
-            self.st.update(status='available', latest=rec['manual'], error='runtime', final=True)
+            self.st.update(status='available', latest=rec['manual'],
+                           error='shell' if rec.get('manualWhy') == 'shell' else 'runtime', final=True)
 
     # --- for the page
     def action(self, s):
@@ -944,7 +982,8 @@ class Updater:
                 'progress': s['progress'], 'total': s['total'], 'checked': s['checked'], 'installed': s['installed'],
                 'notes': notes_url(s['latest'] or self.version), 'phase': s['phase'], 'skip': self.skip,
                 'chosen': chosen, 'action': self.action(s),
-                'previous': previous_version(self.dir), 'canRollback': previous_version(self.dir) is not None}
+                'previous': previous_version(self.dir), 'canRollback': previous_version(self.dir) is not None,
+                'pinned': pinned_state(self.dir, self.layout)}
 
     def notes(self):
         """The release notes of the latest version seen in this run, for GET /api/update/notes."""
@@ -1111,8 +1150,9 @@ class Updater:
         if isinstance(bad, dict) and bad.get('version') == v:
             self._set(status='failed', latest=v, error=bad.get('reason') or 'start_failed', final=True)
             return
-        if rec.get('manual') == v:              # it needs a new Python runtime: shown, never downloaded again
-            self._set(status='available', latest=v, error='runtime', final=True)
+        if rec.get('manual') == v:              # it needs a new runtime or app window: shown, never downloaded again
+            self._set(status='available', latest=v,
+                      error='shell' if rec.get('manualWhy') == 'shell' else 'runtime', final=True)
             return
         if want:
             with self.lock:
@@ -1147,9 +1187,10 @@ class Updater:
                 self._set(status='failed', latest=v, error=code, progress=None, phase=None)
             return
         log(self.dir, '%s staged: %s' % (v, result))
-        if result == 'manual':
-            self._remember(manual=v)
-            self._set(status='available', latest=v, progress=None, error='runtime', phase=None, final=True)
+        if result in ('manual', 'manual_shell'):
+            why = 'shell' if result == 'manual_shell' else 'runtime'
+            self._remember(manual=v, manualWhy=why)
+            self._set(status='available', latest=v, progress=None, error=why, phase=None, final=True)
             return
         if not self._wanted(v):                 # turned off or skipped just as it finished
             self.discard('%s is no longer wanted' % v)
@@ -1160,7 +1201,8 @@ class Updater:
 
 
 # ---------------------------------------------------------------- offline rollback (no network, ever)
-# The previous build is kept whole on this computer (<data>/update/previous: shell, engine, _internal, build.json,
+# The previous build is kept whole on this computer (<data>/update/previous: engine, _internal, build.json -- never
+# the shell, which an in-app update does not replace,
 # written by the shell when it swaps an update in), and a copy of the current build beside it (<data>/update/current).
 # Going back is a marker file the shell acts on at the next start: nothing here, and nothing in the shell's swap,
 # touches the network, GitHub or any server, so rollback works even if every external service is gone.
@@ -1197,6 +1239,53 @@ def request_apply(update_dir, version):
     upd = Path(update_dir)
     upd.mkdir(parents=True, exist_ok=True)
     write_json(upd / 'apply.json', {'kind': 'update', 'to': version, 'at': int(time.time())})
+
+
+def pinned_state(update_dir, layout):
+    """The pinned 1.55.0 for the page: {'available', 'version', 'active'}. Available when the shell has unpacked
+    it into <data>/versions/pinned-1.55.0, or the install still carries its pinned/ seed for the shell to unpack
+    at the next start. The Windows app only; local files only, cheap enough for every state poll."""
+    upd = Path(update_dir)
+    seeded = (upd.parent / 'versions' / PINNED_ID / 'WockstarEngine.exe').is_file()
+    seed = bool(layout.install) and (Path(layout.install) / 'pinned' / PINNED_ZIP).is_file()
+    return {'available': layout.flavour == 'windows-app' and (seeded or seed), 'version': PINNED_VERSION,
+            'active': active_version(upd)}
+
+
+def active_version(update_dir):
+    """Which engine the shell starts (<data>/update/active.json): 'current' or 'pinned-1.55.0'. Anything else --
+    no file, a torn file, a name this build does not know -- is 'current', so a bad marker can never strand the app."""
+    rec = read_json(Path(update_dir) / 'active.json') or {}
+    return PINNED_ID if rec.get('active') == PINNED_ID else 'current'
+
+
+def set_active(update_dir, which):
+    """Write the shell's switch marker (active.json), keeping a copy of config.json from before the switch
+    (update/config-before-switch.json): the two engines share one data folder, and 1.55.0 may not know every
+    setting a newer one wrote. Local files only. The shell writes the same two files for its Version menu."""
+    if which not in ('current', PINNED_ID):
+        raise UpdateError('internal', 'unknown version %r' % (which,))
+    upd = Path(update_dir)
+    upd.mkdir(parents=True, exist_ok=True)
+    cfg = upd.parent / 'config.json'
+    if cfg.is_file():
+        try:
+            shutil.copyfile(cfg, upd / 'config-before-switch.json')
+        except OSError:
+            pass                                # a copy that can't be made must not stop the switch
+    write_json(upd / 'active.json', {'active': which, 'at': int(time.time())})
+    log(upd, 'active version set to %s' % which)
+    return which
+
+
+def request_pinned(update_dir, layout):
+    """Ask the shell to start the pinned 1.55.0 engine at the next start. Purely local; the shell's Version menu
+    is always there to come back, since 1.55.0's own page has no such button. UpdateError('no_pinned') when this
+    copy has no pinned 1.55.0."""
+    if not pinned_state(update_dir, layout)['available']:
+        raise UpdateError('no_pinned', 'no pinned %s is kept on this computer' % PINNED_VERSION)
+    set_active(update_dir, PINNED_ID)
+    return PINNED_VERSION
 
 
 def record_current(update_dir, layout):

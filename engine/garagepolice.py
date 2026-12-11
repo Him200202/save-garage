@@ -33,7 +33,7 @@ WHAT A POLICE CAR IS IN A SAVE (what Neon Tide found, read from its code and cha
     Tempesta has under it (_MOD_ROWS) and gives the record a number of its own (bytes 24-25), and says "added
     Tempestas can be tuned".
 
-WHAT SAVE GARAGE DOES WITH IT (garage.py, add with "police": true, only with "experimental": true)
+WHAT WOCKSTAR DOES WITH IT (garage.py, add with "police": true, only with "experimental": true)
   The police look, the way Neon Tide 0.5.18 builds it, parked in a garage spot like any added car: the model's normal
   spec, item and configuration, the patrol car's part list (police_parts) in a garage-form record with Wockstar's
   plate, and under the car the rows a game-made car of that model has where they are known (the Tempesta's, _MOD_ROWS),

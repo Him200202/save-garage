@@ -12,8 +12,8 @@ WHAT A SEND-BACK BEFORE 1.49.0 OR 1.50.0 COULD LEAVE BEHIND, SLOT BY SLOT
   * allocation (fixed in 1.50.0, encsave.normalize_allocation, someasshole's finding): an image one SYSTEM_BLOCKS region
     bigger than its param.sfo declares. 1.50.0 makes param.sfo declare the image when it is the known pattern; any
     other mismatch is never guessed at and stays as it is.
-  * oversized: an image bigger than the game's own for its kind (a manual save 8 MiB, the Autosave 20 MiB). Save
-    Garage never changes an image's size; an oversized one came from somewhere else (another editor, or GarlicSaves
+  * oversized: an image bigger than the game's own for its kind (a manual save 8 MiB, the Autosave 20 MiB). Wockstar
+    never changes an image's size; an oversized one came from somewhere else (another editor, or GarlicSaves
     before the size check), and only its param.sfo can be made to match it.
   A whole cloud copy is about the sum of its images: the Autosave (20 MiB) and up to 15 manual saves (8 MiB each), so
   about 140 MiB with all 15, plus the small Player and settings saves. A total within that isn't too big as a whole:

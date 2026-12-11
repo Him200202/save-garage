@@ -25,6 +25,8 @@
 //   cull()                          hide the triangles other worn pieces cover (the game's layer masks)
 //   setTint(slot, rgb | null)       a garment's colour, multiplied into its material (the preset's RGB)
 //   setPose(pose | null)            a body shape: {bones: {name: {t, r, s}}} over the base skeleton's rest pose
+//   setStance(stance | null)        a standing pose over the body shape: {bones: {name: {r, t}}}, r a rotation from rest
+//                                   (posed = shaped x r), t a move of the bone in its parent's space (the new Wardrobe)
 //   highlight(slot | null)          make one piece stand out
 //   setHidden(slot, hidden)         hide a piece from view only (its layer masks stop applying too)
 //   preset(name)                    a camera preset on a character: front, back, left, right, face, torso, legs, feet,
@@ -34,8 +36,21 @@
 //   setConfig(src)                  another configuration of the vehicle (its paint stays)
 //   setPart(name, src | null)       add, replace or remove a part model
 //   setPaint(rgb | null)            the paint colour, where the materials allow
+//   setPieces(files)                a gun (1.57.0): its parts as pieces in the weapon's space; a later call swaps
+//                                   only the pieces that changed (guns3d.js build and swap)
 //   setLights('studio' | 'room'), setSpin(on), rotate(dx, dy), zoom(f), reset(), resize(), dispose()
+//   useBase(obj, {meshLayers})      (1.57.0) loadBase for a body already read
+//   replaceBase(obj, {meshLayers})  (1.57.0) the body's meshes from another tier of the same base (same bones, rest pose
+//                                   and materials) on the skeleton already worn; answers {fresh, old}; dropMeshes(old)
+//   renameSlot(from, to)            a slot's piece under another key (an HD copy taking the web copy's place)
+//   setTier(q)                      'web' <-> 'hd' without a new view: pixel ratio, shadow map, texture filtering
 // new Viewer(host, {view, quality, spin}): view is the direction the camera looks from; quality 'hd', 'web' or 'simple'
+// 1.57.0 options for the new Wardrobe (ui/wardrobe/viewer.js), off unless asked: hair(line) makes strand hair itself
+// (an Object3D in the line's place, false to keep the line as it is, null for the usual ribbons); onDemand: true draws
+// at most once a frame, on the next animation frame after a change, with onTick(now) called first each frame (return
+// true to be called again next frame: eased cameras, damping, a turntable); stats() then says what the last frame cost;
+// backdropButton: false leaves out the view's own Simple background button, backdropAuto: false loads the game room
+// only when setSimple(false) asks for it (the new Wardrobe's lighting controls own the backdrop choice).
 //
 // QUALITY (1.54.0, issue #172; ui/quality3d.js keeps the player's pick): 'hd' High, 'web' Normal, 'simple' Simple (the
 // phone profile: no smoothing, a pixel ratio of 1, pictures at most SIMPLE_TEX pixels a side, smaller shadows and no
@@ -145,13 +160,43 @@ async function download(src, {onProgress, signal} = {}) {
   return out.buffer;
 }
 
-const disposeTree = root => root?.traverse(o => {
-  if (o.geometry && !o.geometry.userData?.sgCached) o.geometry.dispose();
+// a geometry that shares a kept model's buffers (shareGeometry) gives back only what is its own: its index (and its
+// vertex array bindings), never the kept model's buffers
+function disposeGeometry(g) {
+  if (g.userData?.sgShell) { g.attributes = {}; g.morphAttributes = {}; g.dispose(); return; }
+  if (!g.userData?.sgCached) g.dispose();
+}
+export const disposeTree = root => root?.traverse(o => {
+  if (o.geometry) disposeGeometry(o.geometry);
   for (const m of [].concat(o.material || [])) {
     for (const v of Object.values(m)) if (v && v.isTexture && !v.userData?.sgCached) v.dispose();
     m.dispose();
   }
 });
+// a kept model's shapes and pictures marked as shared, so taking a copy off never frees them (the cache owns them)
+export function shareTree(root) {
+  root?.traverse(o => {
+    if (o.geometry) o.geometry.userData.sgCached = true;
+    for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v && v.isTexture) v.userData.sgCached = true;
+  });
+  return root;
+}
+// a mesh's own geometry over a kept model's vertex buffers (the same data on the graphics card, no copy) with its own
+// index, which cull() rewrites: two copies of one file (a colourway previewed beside the worn one) never cut each other
+export function shareGeometry(root) {
+  root?.traverse(o => {
+    if (!o.isMesh || !o.geometry || o.geometry.userData?.sgShell || o.geometry.isInstancedBufferGeometry) return;
+    const a = o.geometry, g = new THREE.BufferGeometry();
+    if (a.index) g.setIndex(new THREE.BufferAttribute(a.index.array.slice(), 1));
+    for (const [k, v] of Object.entries(a.attributes)) g.setAttribute(k, v);
+    g.morphAttributes = a.morphAttributes; g.morphTargetsRelative = a.morphTargetsRelative;
+    for (const x of a.groups) g.addGroup(x.start, x.count, x.materialIndex);
+    g.boundingBox = a.boundingBox; g.boundingSphere = a.boundingSphere;
+    g.userData = {sgShell: true};
+    o.geometry = g;
+  });
+  return root;
+}
 // MY MODS: FAST 3D. A car part file is read once: the ready model is kept and each new load gets a copy that shares
 // its shapes and pictures (own materials), so putting a part on or off no longer re-reads every file of the car
 const sceneCache = new Map(), SCENE_MAX = 160;
@@ -168,9 +213,20 @@ function keepScene(key, obj) {
     old.traverse(o => { if (o.geometry) { delete o.geometry.userData.sgCached; o.geometry.dispose(); } for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v && v.isTexture) { delete v.userData.sgCached; v.dispose(); } });
   }
 }
-function copyScene(obj) {
+export function copyScene(obj) {
   const c = obj.clone(true);
   c.traverse(o => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); });
+  // a skinned mesh's copy kept the kept file's own bones, so moving the copy's bones (a ride height, a tilted car) left
+  // the skin behind: each copy's skin goes on the copy's own bones (the two trees walked side by side). From expcodes'
+  // fork (My Mods, GPL-3.0), see CREDITS.md
+  const map = new Map(), a = [], b = [];
+  obj.traverse(o => a.push(o));
+  c.traverse(o => b.push(o));
+  if (a.length === b.length) a.forEach((o, i) => map.set(o, b[i]));
+  for (const o of b) if (o.isSkinnedMesh && o.skeleton) {
+    const bones = o.skeleton.bones.map(x => map.get(x) || x);
+    if (bones.some((x, i) => x !== o.skeleton.bones[i])) o.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.bindMatrix);
+  }
   return c;
 }
 const meshesOf = root => { const out = []; root?.traverse(o => { if (o.isMesh) out.push(o); }); return out; };
@@ -251,6 +307,11 @@ function bdPref() { try { return localStorage.getItem(BD_PREF) || ''; } catch { 
 function bdSetPref(v) { try { localStorage.setItem(BD_PREF, v); } catch { /* private mode: this page only */ } }
 const saveData = () => !!(typeof navigator !== 'undefined' && navigator.connection?.saveData);
 export function simpleBackground() { const p = bdPref(); return p === '1' || p === 'auto' || (!p && saveData()); }
+// a car view's room (1.57.0): 'room' the game's mod shop (the default) or 'hall', the studio hall built in code (from
+// expcodes' fork); remembered in localStorage for every car view. Simple background still wins over both
+const BD_KIND = 'sg.backdrop.kind';
+export function backdropStyle() { try { return localStorage.getItem(BD_KIND) === 'hall' ? 'hall' : 'room'; } catch { return 'room'; } }
+export function setBackdropStyle(v) { try { localStorage.setItem(BD_KIND, v === 'hall' ? 'hall' : 'room'); } catch { /* private mode: this page only */ } }
 // per room: the clear colour around it, image-based light, the studio lights' colour and strength, the room's lamps
 // (point lights from the file's own, hd only) and how much the room's materials are toned down, so the subject (lit by
 // the key and a rim light) stays the brightest thing in view
@@ -258,6 +319,9 @@ const BD_LOOK = {
   wardrobe: {bg: 0x0c0806, env: 0.38, key: [0xffe6cc, 2.3], fill: [0xffd9b0, 0.5], rim: [0xffcf9a, 1.9], lamps: 3, lamp: 2.2, tone: 0.78},
   garage: {bg: 0x0a0b0d, env: 0.62, key: [0xffffff, 1.25], fill: [0xe4ecff, 0.35], rim: [0xd2deff, 0.8], lamps: 2, lamp: 6, tone: 0.82},
 };
+// the studio hall's own light (1.57.0, expcodes' fork's values for his hall): brighter image-based light from the hall
+// itself, a warm key and a fuller fill, and its materials as built (no toning down)
+const HALL_LOOK = {bg: 0x08090a, env: 1.7, key: [0xfff8ee, 1.5], fill: [0xffffff, 0.55], rim: [0xf2f5ff, 0.8], lamps: 0, lamp: 0, tone: 1};
 // where a lone garment's body would stand: the floor under the skeleton's root, in the files' body space
 const BODY_FLOOR = -1.03;
 
@@ -281,8 +345,18 @@ export class Viewer {
   // quality: 'hd' (full pixel ratio, sharper shadows) or 'web' (phones). spin: turn slowly on its own (a turntable)
   // backdrop: 'wardrobe', 'garage' or null, the game room drawn around the subject (BACKDROPS below); a viewer with a
   // floor gets the wardrobe unless it says otherwise
-  constructor(host, {onChange, view = [0.55, 0.28, 1], quality, spin = false, lights = 'studio', floor = true, backdrop} = {}) {
+  constructor(host, {onChange, view = [0.55, 0.28, 1], quality, spin = false, lights = 'studio', floor = true, backdrop, hair = null, onDemand = false, onTick = null, backdropButton = true, backdropAuto = true} = {}) {
     this.host = host;
+    this.hairMaker = typeof hair === 'function' ? hair : null;
+    this.onDemand = !!onDemand;
+    this.onTick = typeof onTick === 'function' ? onTick : null;
+    // the new Wardrobe picks its backdrop in its own controls: no "Simple background" button of the view's, and the
+    // room loads only once setSimple(false) asks for it
+    this.bdOwnButton = backdropButton !== false;
+    this.bdAuto = backdropAuto !== false;
+    this.bdWanted = false;
+    this.drawRaf = 0;
+    this.frameInfo = {ms: 0, calls: 0, triangles: 0, at: 0, frames: 0};
     this.view = new THREE.Vector3(...view).normalize();
     this.onChange = onChange || (() => {});
     this.quality = quality === 'simple' || quality === 'web' ? quality : quality !== 'hd' && lowEnd() ? 'web' : 'hd';
@@ -405,6 +479,11 @@ export class Viewer {
     const lines = [];
     obj.traverse(o => { if ((o.isLineSegments || o.isLine) && !o.isLineSegments2) lines.push(o); });
     for (const o of lines) {
+      if (this.hairMaker) {
+        const made = this.hairMaker(o);
+        if (made === false) continue;
+        if (made) { made.name ||= o.name; o.parent.add(made); o.parent.remove(o); continue; }
+      }
       const g = o.geometry, pos = g.getAttribute('position'), col = g.getAttribute('color');
       if (!pos) continue;
       const idx = g.index ? g.index.array : null, n = idx ? idx.length : pos.count;
@@ -450,7 +529,7 @@ export class Viewer {
 
   clear() {
     for (const c of [...this.root.children]) { this.root.remove(c); disposeTree(c); }
-    this.slots.clear(); this.parts.clear();
+    this.slots.clear(); this.parts.clear(); this.pieces?.clear();
     this.base = null; this.vehicle = null; this.lit = null; this.mmHov = null;
   }
 
@@ -465,7 +544,10 @@ export class Viewer {
   // ---- characters
   // meshLayers: {mesh name prefix (the drawable's GUID): layer hash}, which of the other pieces' masks cover each mesh
   async loadBase(src, {meshLayers = {}, ...opts} = {}) {
-    const obj = await this.open(src, opts);
+    return this.useBase(await this.open(src, opts), {meshLayers});
+  }
+  // a body already read (the new Wardrobe reads and keeps its own copies) as the base, as loadBase does
+  useBase(obj, {meshLayers = {}} = {}) {
     this.clear();
     const bones = new Map(), rest = new Map();
     obj.traverse(o => {
@@ -478,7 +560,7 @@ export class Viewer {
       if (k) o.userData.sgLayer = meshLayers[k];
     }
     this.root.add(obj);
-    this.base = {root: obj, bones, rest, pose: null};
+    this.base = {root: obj, bones, rest, pose: null, stance: null};
     this.frame();
     return obj;
   }
@@ -524,21 +606,25 @@ export class Viewer {
       o.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses.map(m => m.clone())), o.bindMatrix);
     }
     obj.userData.sgGrafted = grafted;
-    if (this.base.pose) this.poseGrafted(grafted, this.base.pose.bones || {});
+    if (this.base.pose || this.base.stance) this.poseGrafted(grafted, this.base.pose?.bones || {});
     return true;
   }
-  // a piece's own copies of body bones (same name, another rest pose) take the body shape's change of that bone
+  // a piece's own copies of body bones (same name, another rest pose) take the body shape's change of that bone, and
+  // the standing pose's turn of it
   poseGrafted(list, pose) {
-    const rest = this.base.rest, q = new THREE.Quaternion();
+    const rest = this.base.rest, q = new THREE.Quaternion(), st = this.base.stance?.bones || {};
     for (const b of list) {
       const [p0, q0, s0] = b.userData.sgRest || [];
       if (!p0) continue;
       b.position.copy(p0); b.quaternion.copy(q0); b.scale.copy(s0);
       const x = pose[b.name], r = rest.get(b.name);
-      if (!x || !r) continue;
-      if (Array.isArray(x.t) && x.t.length === 3) b.position.add(new THREE.Vector3().fromArray(x.t).sub(r[0]));
-      if (Array.isArray(x.r) && x.r.length === 4) b.quaternion.premultiply(q.fromArray(x.r).normalize().multiply(r[1].clone().invert()));
-      if (Array.isArray(x.s) && x.s.length === 3) b.scale.multiply(new THREE.Vector3().fromArray(x.s).divide(r[2]));
+      if (x && r) {
+        if (Array.isArray(x.t) && x.t.length === 3) b.position.add(new THREE.Vector3().fromArray(x.t).sub(r[0]));
+        if (Array.isArray(x.r) && x.r.length === 4) b.quaternion.premultiply(q.fromArray(x.r).normalize().multiply(r[1].clone().invert()));
+        if (Array.isArray(x.s) && x.s.length === 3) b.scale.multiply(new THREE.Vector3().fromArray(x.s).divide(r[2]));
+      }
+      const y = st[b.name];
+      if (y && Array.isArray(y.r) && y.r.length === 4) b.quaternion.multiply(q.fromArray(y.r).normalize());
     }
   }
   async setSlot(slot, src, {tint = null, layer = '', hides = [], defer = false, ...opts} = {}) {
@@ -570,6 +656,58 @@ export class Viewer {
     if (draw) { if (this.base) this.cull(); this.render(); }
     return true;
   }
+  // a slot's piece under another key (an HD copy that faded in takes the web copy's place); false when there is none
+  renameSlot(from, to) {
+    const s = this.slots.get(from);
+    if (!s || from === to) return false;
+    this.removeSlot(to, false);
+    this.slots.delete(from);
+    this.slots.set(to, s);
+    if (this.lit === from) this.lit = to;
+    return true;
+  }
+  // the body's meshes from another tier of the same base (1.57.0, the hd and HD+ bases: same bone names, joint order,
+  // rest pose and materials) on the skeleton already worn, so the garments bound to it stay as they are. The old meshes
+  // stay until dropMeshes(old) (the caller fades one into the other). Answers {fresh, old} or null without a base
+  replaceBase(obj, {meshLayers = {}} = {}) {
+    if (!this.base) return null;
+    const old = meshesOf(this.base.root).filter(o => !this.isSlotMesh(o));
+    const fresh = meshesOf(obj);
+    for (const o of fresh) {
+      const k = Object.keys(meshLayers).find(g => o.name.startsWith(g));
+      o.userData.sgLayer = k ? meshLayers[k] : '';
+      const was = old.find(x => x.name === o.name);
+      if (was) o.userData.sgHidden = was.userData.sgHidden;
+    }
+    const wrap = new THREE.Group();
+    for (const o of fresh) wrap.add(o);
+    // the same binding as a garment's: each skinned mesh on the worn skeleton's bones of the same names
+    this.bindToBase(wrap);
+    for (const o of fresh) this.base.root.add(o);
+    obj.traverse(o => { if (o.isMesh && !fresh.includes(o)) disposeTree(o); });
+    return {fresh, old};
+  }
+  isSlotMesh(o) {
+    for (let p = o; p && p !== this.base?.root; p = p.parent) for (const s of this.slots.values()) if (s.root === p) return true;
+    return false;
+  }
+  dropMeshes(list = []) {
+    for (const o of list) { o.parent?.remove(o); disposeTree(o); }
+    if (this.base) this.cull(false);
+    this.render();
+  }
+  // 'web' <-> 'hd' in place (Simple needs a new view: its smoothing is set when the view is made)
+  setTier(q) {
+    if (!this.renderer || (q !== 'web' && q !== 'hd') || this.quality === 'simple' || this.quality === q) return false;
+    this.quality = q;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'hd' && !lowEnd() ? 2 : 1.5));
+    this.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy?.() || 1, q === 'hd' ? 8 : 4);
+    const sm = q === 'hd' ? 2048 : 1024;
+    this.key.shadow.mapSize.set(sm, sm);
+    this.key.shadow.map?.dispose(); this.key.shadow.map = null;
+    this.resize();
+    return true;
+  }
   // the game's layer rule: a triangle of a mesh on layer L is hidden when its three vertices' regions (COLOR_1's first
   // byte) are all in the masks other worn pieces give for L. An inner garment the outer ones cover mostly goes whole,
   // so it can't poke through
@@ -580,22 +718,34 @@ export class Viewer {
       for (const o of meshesOf(own.root)) {
         const g = o.geometry, layer = o.userData.sgLayer;
         if (!g.index) continue;
-        if (!o.userData.sgIndex) o.userData.sgIndex = g.index.array.slice();
-        const all = o.userData.sgIndex, reg = g.getAttribute('color_1');
+        // the kept triangles are written to the front of the mesh's own index and only those are drawn (draw range):
+        // no new index buffer per change, so trying many pieces on never piles buffers up on the graphics card
+        const U = g.userData;
+        if (!U.sgAll) U.sgAll = g.index.array.slice();
+        const all = U.sgAll, keep = g.index.array, reg = g.getAttribute('color_1');
         const masks = layer && reg ? owners.filter(x => x !== own).flatMap(x => (x.hides || []).filter(h => Array.isArray(h) && h[0] === layer).map(h => h[1])) : [];
+        // sgCover (the new Wardrobe): per vertex, 1 where another worn piece's surface lies over it; a triangle with all
+        // three covered goes too (where the masks stop short), but doesn't count towards hiding the whole piece
+        const cov = o.userData.sgCover instanceof Uint8Array && o.userData.sgCover.length === (g.getAttribute('position')?.count ?? -1) ? o.userData.sgCover : null;
         o.visible = o.userData.sgHidden !== true;
-        if (!masks.length) { if (g.index.count !== all.length) g.setIndex(new THREE.BufferAttribute(all, 1)); continue; }
+        if (!masks.length && !cov) {
+          if (U.sgCount != null) { keep.set(all); g.index.needsUpdate = true; g.setDrawRange(0, Infinity); U.sgCount = null; }
+          continue;
+        }
         const hide = new Uint8Array(256);
         for (const m of masks) { const b = maskBits(m); for (let n = 1; n < 256; n++) hide[n] |= b[n]; }
-        const r = i => Math.round(reg.getX(i) * 255), keep = new (all.constructor)(all.length);
-        let k = 0;
+        const r = reg ? i => Math.round(reg.getX(i) * 255) : () => 0;
+        let k = 0, byMask = 0;
         for (let t = 0; t < all.length; t += 3) {
           const a = all[t], b = all[t + 1], c = all[t + 2];
-          if (hide[r(a)] && hide[r(b)] && hide[r(c)]) continue;
+          if (masks.length && hide[r(a)] && hide[r(b)] && hide[r(c)]) { byMask++; continue; }
+          if (cov && cov[a] && cov[b] && cov[c]) continue;
           keep[k++] = a; keep[k++] = b; keep[k++] = c;
         }
-        g.setIndex(new THREE.BufferAttribute(keep.slice(0, k), 1));
-        if (!own.base && k < all.length * 0.5) o.visible = false;
+        g.index.needsUpdate = true;
+        g.setDrawRange(0, k);
+        U.sgCount = k;
+        if (!own.base && (all.length / 3 - byMask) * 3 < all.length * 0.5) o.visible = false;
       }
     }
     if (draw) this.render();
@@ -611,7 +761,22 @@ export class Viewer {
   // a body shape: per bone glTF TRS (absolute) over the rest pose; null goes back to the base's own shape
   setPose(pose, draw = true) {
     if (!this.base) return false;
-    const {bones, rest} = this.base, list = pose && typeof pose.bones === 'object' ? pose.bones : {};
+    this.base.pose = pose || null;
+    this.posed();
+    if (draw) this.render();
+    return true;
+  }
+  // a standing pose over the body shape (the new Wardrobe's idle): per bone a rotation from rest, r (posed = shaped x r),
+  // and a move, t, in the parent's space; null: the bind pose (arms out)
+  setStance(stance, draw = true) {
+    if (!this.base) return false;
+    this.base.stance = stance && typeof stance.bones === 'object' ? stance : null;
+    this.posed();
+    if (draw) this.render();
+    return true;
+  }
+  posed() {
+    const {bones, rest, pose, stance} = this.base, list = pose && typeof pose.bones === 'object' ? pose.bones : {};
     for (const [name, b] of bones) { const r = rest.get(name); b.position.copy(r[0]); b.quaternion.copy(r[1]); b.scale.copy(r[2]); }
     const num = v => Array.isArray(v) && v.every(Number.isFinite);
     for (const [name, x] of Object.entries(list)) {
@@ -621,10 +786,14 @@ export class Viewer {
       if (num(x.r) && x.r.length === 4) b.quaternion.fromArray(x.r).normalize();
       if (num(x.s) && x.s.length === 3) b.scale.fromArray(x.s);
     }
-    this.base.pose = pose || null;
+    const q = new THREE.Quaternion();
+    for (const [name, x] of Object.entries(stance?.bones || {})) {
+      const b = bones.get(name);
+      if (!b || !x) continue;
+      if (num(x.r) && x.r.length === 4) b.quaternion.multiply(q.fromArray(x.r).normalize());
+      if (num(x.t) && x.t.length === 3) b.position.add(new THREE.Vector3().fromArray(x.t));
+    }
     for (const sl of this.slots.values()) this.poseGrafted(sl.root.userData.sgGrafted || [], list);
-    if (draw) this.render();
-    return true;
   }
   // a piece hidden from view (a preview only: the outfit keeps it); the body under it shows again
   setHidden(slot, hidden, draw = true) {
@@ -721,6 +890,28 @@ export class Viewer {
     return true;
   }
 
+  // ---- a gun (1.57.0, guns3d.js build): its parts as pieces, every file in the weapon's own space, so they are only
+  // added to the scene. files [{key, src}]: the pieces of the build. A piece already on show with the same file stays,
+  // one the build no longer has goes, the new ones load (an attachment swap reads one file); a failed load leaves the
+  // gun as it was. The first build is framed
+  async setPieces(files = [], {signal, onProgress} = {}) {
+    const P = this.pieces ||= new Map();
+    const want = new Set(files.map(f => f.key));
+    const add = files.filter(f => P.get(f.key)?.userData.sgUrl !== f.src.url);
+    const got = add.map(() => 0), total = add.reduce((a, f) => a + (f.src.size || 0), 0);
+    const res = await Promise.allSettled(add.map((f, i) => this.openKept(f.src, {signal, onProgress: g => { got[i] = g; onProgress?.(got.reduce((a, b) => a + b, 0), total); }})));
+    const bad = res.find(r => r.status === 'rejected');
+    if (bad || signal?.aborted) {
+      for (const r of res) if (r.status === 'fulfilled') disposeTree(r.value);
+      throw signal?.aborted ? new DOMException('aborted', 'AbortError') : bad.reason;
+    }
+    const first = !P.size;
+    for (const [k, o] of [...P]) if (!want.has(k) || add.some(f => f.key === k)) { o.parent?.remove(o); disposeTree(o); P.delete(k); }
+    add.forEach((f, i) => { const o = res[i].value; o.userData.sgUrl = f.src.url; o.userData.sgPiece = f.key; this.root.add(o); P.set(f.key, o); });
+    if (first) this.frame(); else this.render();
+    return P.size;
+  }
+
 
   // ---- view
   // studio: key, fill and rim lights over the room's light; room: the room's light alone (softer, flatter)
@@ -750,7 +941,11 @@ export class Viewer {
   }
   frame() {
     this.root.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(this.base?.root || this.root, true);
+    // only what is on show: a hidden piece (a replaced stock part, a reference wheel kept hidden) doesn't widen the
+    // frame (from expcodes' fork, My Mods); with nothing visible, the whole tree as before
+    const box = new THREE.Box3(), one = new THREE.Box3(), from = this.base?.root || this.root;
+    from.traverseVisible(o => { if (o.isMesh && o.geometry && !o.userData.sgRef) { one.makeEmpty(); one.expandByObject(o, true); box.union(one); } });
+    if (box.isEmpty()) box.setFromObject(from, true);
     if (box.isEmpty()) { this.render(); return; }
     const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
     const r = Math.max(size.length() / 2, 0.05);
@@ -823,6 +1018,8 @@ export class Viewer {
     this.bd = {kind: BD_LOOK[kind] ? kind : null, root: null, chunks: [], lamps: [], on: false, state: 'idle', job: 0, btn: null,
       saved: null, colours: [this.key.color.clone(), this.fill.color.clone(), this.rim.color.clone()], timer: 0};
   }
+  // the room's look (BD_LOOK); the Showroom's studio hall has its own
+  get bdL() { return BD_LOOK[this.bd?.kind] || BD_LOOK.garage; }
   get bdSrc() {
     if (!this.bd?.kind) return null;
     let all = null;
@@ -832,7 +1029,7 @@ export class Viewer {
   }
   // the toggle over the view, once there is a backdrop to show
   bdButton() {
-    if (!this.bd?.kind || !this.host || !this.bdSrc) return;
+    if (!this.bdOwnButton || !this.bd?.kind || !this.host || !this.bdSrc) return;
     let b = this.bd.btn;
     if (!b) {
       b = this.bd.btn = document.createElement('button');
@@ -857,6 +1054,7 @@ export class Viewer {
   // the plain background (true) or the room (false); byUser: remembered for every 3D view
   setSimple(simple, byUser = false) {
     if (!this.bd?.kind) return;
+    this.bdWanted = !simple;
     if (byUser) bdSetPref(simple ? '1' : '0');
     if (simple) this.bdShow(false);
     else if (this.bd.root) this.bdShow(true);
@@ -874,7 +1072,7 @@ export class Viewer {
   bdSync() {
     if (!this.bd?.kind || !this.renderer) return;
     this.bdButton();
-    if (this.quality === 'simple' || this.lost || simpleBackground() || !this.bdSrc) { if (this.bd.on) { this.bdShow(false); this.render(); } return; }
+    if (this.quality === 'simple' || this.lost || simpleBackground() || !this.bdSrc || (!this.bdAuto && !this.bdWanted)) { if (this.bd.on) { this.bdShow(false); this.render(); } return; }
     if (this.bd.root) {
       this.bdPlace();
       if (this.bd.on) { this.bd.saved.far = this.controls.maxDistance; this.bdLook(true); } else this.bdShow(true);
@@ -917,7 +1115,7 @@ export class Viewer {
   // the file's chunks: floor and ceiling always drawn (the ceiling not from above it), the slices cut away towards the
   // camera; nothing in the room casts a shadow or takes the studio's shadow map (the floor shadow is the Viewer's own)
   bdAdopt(obj) {
-    const L = BD_LOOK[this.bd.kind], root = new THREE.Group();
+    const L = this.bdL, root = new THREE.Group();
     root.name = 'backdrop';
     root.add(obj);
     obj.updateMatrixWorld(true);
@@ -977,7 +1175,7 @@ export class Viewer {
   }
   // the room's light over the viewer's: base: the light settings just changed (setLights), take them as the new base
   bdLook(on, base = false) {
-    const B = this.bd, L = BD_LOOK[B.kind], c = this.controls;
+    const B = this.bd, L = this.bdL, c = this.controls;
     if (on) {
       if (!B.saved || base) B.saved = {bg: B.saved?.bg ?? this.scene.background, env: this.scene.environmentIntensity,
         key: this.key.intensity, fill: this.fill.intensity, rim: this.rim.intensity, fillOn: this.fill.visible, rimOn: this.rim.visible,
@@ -1042,12 +1240,55 @@ export class Viewer {
   }
   render() {
     if (!this.renderer || this.lost) return;
+    this.changedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (this.onDemand) { this.dirty = true; this.wake(); return; }
+    this.draw();
+  }
+  // onDemand: the next animation frame runs onTick(now) and draws once if anything changed
+  wake() {
+    if (this.drawRaf || !this.renderer || this.lost || typeof requestAnimationFrame !== 'function') return;
+    this.drawRaf = requestAnimationFrame(now => {
+      if (!this.renderer || this.lost) { this.drawRaf = 0; return; }
+      let more = false;
+      // a render() asked for by onTick (a camera move's 'change') is drawn below, in this frame: drawRaf stays set
+      // until then, so it doesn't ask for another frame as well
+      try { more = !!this.onTick?.(now); } catch (e) { console.error('3D view:', e); }
+      this.drawRaf = 0;
+      if (this.dirty) { this.dirty = false; this.draw(); }
+      if (more) this.wake();
+    });
+  }
+  draw() {
+    if (!this.renderer || this.lost) return;
     if (this.bd?.on) this.bdCull();
-    this.renderer.render(this.scene, this.camera);
+    const t0 = performance.now();
+    // drawHook (the new Wardrobe's still picture): draws the frame its own way and answers the scene pass's
+    // {calls, triangles}, or nothing to have it drawn as usual
+    let hooked = null;
+    try { hooked = this.drawHook?.(this.renderer, this.scene, this.camera) || null; } catch (e) { console.error('3D view:', e); hooked = null; }
+    if (!hooked) this.renderer.render(this.scene, this.camera);
+    const f = this.frameInfo, info = hooked || this.renderer.info?.render;
+    f.ms = performance.now() - t0; f.at = t0; f.frames++;
+    if (info) { f.calls = info.calls; f.triangles = info.triangles; }
     this.onChange();
+  }
+  // what the last frame cost: {ms (CPU time to submit it), calls, triangles, at, frames}
+  stats() { return {...this.frameInfo}; }
+  // the studio's image-based light (the new Wardrobe's neutral mood), made here on first use and kept: a dark room with
+  // a large softbox (a touch warm) at the front left, a wide fill at the right, two rim strips behind and a soft top light, the
+  // same places as its lights, so leather, eyes and skin reflect the lamps that light them
+  studioEnv() {
+    if (this.studioMap || !this.renderer) return this.studioMap || null;
+    const pmrem = new THREE.PMREMGenerator(this.renderer), room = studioRoom();
+    this.studioMap = pmrem.fromScene(room, 0.02).texture;
+    room.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    pmrem.dispose();
+    return this.studioMap;
   }
   dispose() {
     cancelAnimationFrame(this.raf);
+    if (this.drawRaf) { cancelAnimationFrame(this.drawRaf); this.drawRaf = 0; }
+    this.studioMap?.dispose(); this.studioMap = null;
     this.bdDispose();
     this.ro?.disconnect();
     this.controls?.dispose();
@@ -1064,6 +1305,34 @@ export class Viewer {
     }
     this.renderer = null;
   }
+}
+
+// the studio room behind studioEnv(): emissive panels (brighter than white: the environment is drawn in linear light)
+// (1.58: the key and top panels near white, so a gray garment stays gray in the reflections and the soft light)
+// in a dark grey room. Directions as the new Wardrobe's lights give them: az degrees around the character from its
+// front (+z), positive to the camera's right, el degrees up
+export const STUDIO_PANELS = Object.freeze([
+  {az: -42, el: 28, w: 1.7, h: 2.1, c: [1, 0.98, 0.95], i: 7},       // key, front left
+  {az: 55, el: 8, w: 2.6, h: 2.2, c: [0.86, 0.92, 1], i: 1.7},        // fill, right
+  {az: -135, el: 18, w: 0.55, h: 2.4, c: [0.7, 0.82, 1], i: 4.5},     // rim, behind left (cool)
+  {az: 138, el: 16, w: 0.55, h: 2.4, c: [1, 0.8, 0.68], i: 3.8},      // rim, behind right (warm)
+  {az: 0, el: 78, w: 1.6, h: 1.6, c: [1, 1, 1], i: 1.6},              // top
+]);
+function studioRoom() {
+  const scene = new THREE.Scene();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 12), new THREE.MeshBasicMaterial({color: new THREE.Color(0.03, 0.032, 0.038), side: THREE.BackSide}));
+  box.position.y = 2.5;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshBasicMaterial({color: new THREE.Color(0.05, 0.05, 0.055)}));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -1.4;
+  scene.add(box, floor);
+  for (const p of STUDIO_PANELS) {
+    const a = THREE.MathUtils.degToRad(p.az), e = THREE.MathUtils.degToRad(p.el), d = 4.2;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.h), new THREE.MeshBasicMaterial({color: new THREE.Color(...p.c).multiplyScalar(p.i), side: THREE.DoubleSide}));
+    m.position.set(Math.sin(a) * Math.cos(e) * d, Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d);
+    m.lookAt(0, 0, 0);
+    scene.add(m);
+  }
+  return scene;
 }
 
 // ---- the showroom (1.51.0): the Garage's 3D editor, and View in 3D for a vehicle. A Viewer with a studio look: a
@@ -1168,12 +1437,122 @@ export function fitForeign(car) {
   return lost;
 }
 
+// ---- THE STUDIO HALL (1.57.0, garagefeel): a workshop hall built in code, from expcodes' fork "Save Garage: My Mods
+// edition" (https://github.com/expcodes/save-garage, ui/viewer3d.js garageRoom, GPL-3.0, credited in CREDITS.md), kept
+// as he wrote it. Nothing is fetched: a concrete floor, panelled walls with roller doors, steel columns, a dark ceiling
+// with rows of strip lights and a few props, its pictures drawn on canvases. It is the "Studio hall" choice of a car
+// view's background (backdropStyle below); the game's own mod shop room stays the default. The hall is also what the
+// paint reflects while it shows (Showroom.bdLoad). Its groups are named like the room file's chunks (bd_floor,
+// bd_ceil, bd_wall), so the cut-away towards the camera works the same.
+const HALL_SRC = {url: 'built:hall', lights: []};
+function garageRoom(aniso = 1, texSize = 1024) {
+  let seed = 20261209;
+  const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const tex = (w, h, draw, rx = 1, ry = 1) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
+    return t;
+  };
+  const X = 11, Z = 13, H = 6.2, TILE = 5.5, FLOOR = 70;
+  // poured concrete: one slab per tile, its joint on two edges; mottled, fine-grained, a few old stains
+  const concrete = tex(texSize, texSize, (g, w, h) => {
+    g.fillStyle = '#6f7275'; g.fillRect(0, 0, w, h);
+    const blot = (x, y, r, col) => { for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+      const q = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); q.addColorStop(0, col); q.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = q; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); } };
+    for (let i = 0; i < 180; i++) blot(rnd() * w, rnd() * h, w * (0.04 + rnd() * 0.2), rnd() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.07)');
+    for (let i = 0; i < 9; i++) blot(rnd() * w, rnd() * h, w * (0.015 + rnd() * 0.05), 'rgba(20,18,15,0.22)');
+    const im = g.getImageData(0, 0, w, h), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 18; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    g.putImageData(im, 0, 0);
+    const j = Math.max(2, Math.round(w / 340));
+    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, w, j); g.fillRect(0, 0, j, h);
+    g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(0, j, w, 1); g.fillRect(j, 0, 1, h);
+  }, FLOOR / TILE, FLOOR / TILE);
+  // ribbed wall cladding: eight ribs a tile, each a soft light-to-shade roll
+  const ribs = tex(512, 64, (g, w, h) => {
+    for (let k = 0; k < 8; k++) { const x = k * w / 8, q = g.createLinearGradient(x, 0, x + w / 8, 0);
+      q.addColorStop(0, '#7f8388'); q.addColorStop(0.45, '#a3a7ac'); q.addColorStop(0.8, '#8a8e93'); q.addColorStop(1, '#5d6064');
+      g.fillStyle = q; g.fillRect(x, 0, w / 8 + 1, h); }
+  });
+  // a roller door's slats
+  const slats = tex(64, 64, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h);
+    q.addColorStop(0, '#3b3e42'); q.addColorStop(0.12, '#8d9196'); q.addColorStop(0.7, '#74787d'); q.addColorStop(1, '#2c2e31');
+    g.fillStyle = q; g.fillRect(0, 0, w, h); });
+  const hazard = tex(256, 256, (g, w, h) => { g.fillStyle = '#d9a514'; g.fillRect(0, 0, w, h); g.fillStyle = '#17181a';
+    for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * w / 2, h); g.lineTo(k * w / 2 + w / 4, h); g.lineTo(k * w / 2 + w / 4 + w, 0); g.lineTo(k * w / 2 + w, 0); g.fill(); } });
+  const std = o => new THREE.MeshStandardMaterial(o);
+  const M = {
+    floor: std({map: concrete, roughness: 0.42, metalness: 0}),
+    clad: std({map: ribs, roughness: 0.55, metalness: 0.35}),
+    band: std({color: 0x3b3f45, roughness: 0.7, metalness: 0}),
+    stripe: std({color: 0x9c1f1f, roughness: 0.5, metalness: 0}),
+    steel: std({color: 0x1d2024, roughness: 0.5, metalness: 0.6}),
+    ceil: std({color: 0x1b1e22, roughness: 0.9, metalness: 0}),
+    door: std({map: slats, roughness: 0.45, metalness: 0.6}),
+    hazard: std({map: hazard, roughness: 0.6, metalness: 0}),
+    lamp: std({color: 0x000000, emissive: 0xfff6e8, emissiveIntensity: 16, roughness: 1, metalness: 0}),
+    red: std({color: 0xa11d1d, roughness: 0.38, metalness: 0.4}),
+    rubber: std({color: 0x0e0e0f, roughness: 0.92, metalness: 0}),
+    blue: std({color: 0x1d477c, roughness: 0.45, metalness: 0.5}),
+    bench: std({color: 0x34373b, roughness: 0.6, metalness: 0.3}),
+  };
+  const root = new THREE.Group(); root.name = 'garage_room';
+  const grp = (n, to = root) => { const g = new THREE.Group(); g.name = n; to.add(g); return g; };
+  const put = (to, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); to.add(m); return m; };
+  const box = (to, mat, w, h, d, x, y, z) => put(to, new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+  // the floor runs on past the walls: with a wall cut away the hall still ends in floor, not in nothing
+  const fl = put(grp('bd_floor'), new THREE.PlaneGeometry(FLOOR, FLOOR), M.floor, 0, 0, 0); fl.rotation.x = -Math.PI / 2;
+  const cg = grp('bd_ceil');
+  const ce = put(cg, new THREE.PlaneGeometry(X * 2, Z * 2), M.ceil, 0, H, 0); ce.rotation.x = Math.PI / 2;
+  for (let z = -Z + 1.6; z < Z; z += 3.25) box(cg, M.steel, X * 2, 0.26, 0.14, 0, H - 0.3, z);
+  for (const z of [-9.6, -4.8, 0, 4.8, 9.6]) for (const x of [-6.4, 0, 6.4]) {
+    box(cg, M.lamp, 2.7, 0.05, 0.3, x, H - 0.95, z);
+    box(cg, M.steel, 2.8, 0.1, 0.4, x, H - 0.87, z);
+  }
+  // a wall, looked at from inside: x along it, the hall on its +z side
+  const wall = (len, x, z, ry, doors) => {
+    const g = grp('bd_wall'); g.position.set(x, 0, z); g.rotation.y = ry;
+    const clad = M.clad.clone(); clad.map = ribs.clone(); clad.map.repeat.set(len / 1.6, 1); clad.map.needsUpdate = true;
+    put(g, new THREE.PlaneGeometry(len, H - 1.2), clad, 0, 1.2 + (H - 1.2) / 2, 0);
+    put(g, new THREE.PlaneGeometry(len, 1.2), M.band, 0, 0.6, 0);
+    put(g, new THREE.PlaneGeometry(len, 0.16), M.stripe, 0, 1.3, 0.004);
+    for (let c = -len / 2 + TILE / 2; c < len / 2; c += TILE) {
+      if (doors && Math.abs(Math.abs(c) - 2.75) < 0.1) continue;
+      box(g, M.steel, 0.3, H, 0.3, c, H / 2, 0.15);
+      box(g, M.hazard, 0.32, 0.9, 0.32, c, 0.45, 0.15);
+    }
+    if (doors) for (const dx of [-5.5, 5.5]) {
+      const dm = M.door.clone(); dm.map = slats.clone(); dm.map.repeat.set(1, 38); dm.map.needsUpdate = true;
+      put(g, new THREE.PlaneGeometry(4.4, 3.8), dm, dx, 1.9, 0.02);
+      box(g, M.steel, 0.16, 3.96, 0.2, dx - 2.28, 1.98, 0.08); box(g, M.steel, 0.16, 3.96, 0.2, dx + 2.28, 1.98, 0.08);
+      box(g, M.steel, 4.72, 0.4, 0.34, dx, 4.0, 0.15);
+      box(g, M.hazard, 4.4, 0.12, 0.04, dx, 0.06, 0.04);
+    }
+    return g;
+  };
+  wall(X * 2, 0, -Z, 0, true); wall(X * 2, 0, Z, Math.PI, true);
+  wall(Z * 2, -X, 0, Math.PI / 2, false); wall(Z * 2, X, 0, -Math.PI / 2, false);
+  // along the side walls: tool chests and a bench, drums, stacked tyres
+  const pg = grp('props');
+  for (const z of [-7.2, -5.8, 6.4]) { box(pg, M.red, 0.62, 0.98, 1.25, -X + 0.55, 0.49, z); box(pg, M.steel, 0.66, 0.05, 1.29, -X + 0.55, 1.0, z); }
+  box(pg, M.bench, 0.85, 0.06, 3.2, -X + 0.6, 0.92, 1.4); for (const z of [-0.1, 2.9]) box(pg, M.steel, 0.75, 0.9, 0.08, -X + 0.6, 0.45, z);
+  const drum = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 28), tyre = new THREE.CylinderGeometry(0.34, 0.34, 0.23, 32);
+  for (const z of [1.2, 1.9, 2.6]) put(pg, drum, z === 1.9 ? M.red : M.blue, X - 0.6, 0.44, z);
+  for (const [z, n] of [[-6.6, 5], [-5.8, 4], [-5.0, 5], [7.4, 3]]) for (let k = 0; k < n; k++) put(pg, tyre, M.rubber, X - 0.7, 0.115 + k * 0.235, z);
+  return root;
+}
+
 export class Showroom extends Viewer {
   constructor(host, {quality = 'web', spin, ...o} = {}) {
     // the Viewer's own floor stays off: the showroom has its own (stage()); quality is set below, by setQuality
     super(host, {view: [-0.62, 0.28, -1], backdrop: 'garage', ...o, quality, floor: false});
     const r = this.renderer;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
+    // a car's paint keeps its colour in the light (the filmic curve turned a dark red salmon): the neutral curve where
+    // this three.js has it (from expcodes' fork, My Mods), else THREE.ACESFilmicToneMapping as before
+    r.toneMapping = THREE.NeutralToneMapping || THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.0;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     // the Viewer's neutral studio (three.js's RoomEnvironment, made here) lights the car; of its key, fill and rim
@@ -1203,6 +1582,55 @@ export class Showroom extends Viewer {
     this.setQuality(this.quality);
   }
 
+  // THE STUDIO HALL (1.57.0): with "Studio hall" picked, the room is the hall built in code (garageRoom above, from
+  // expcodes' fork), not the game's mod shop file; the hall then becomes what the paint reflects, seen from a car's
+  // height in the hall's own light, as in his fork
+  get bdSrc() { return this.bd?.kind === 'garage' && backdropStyle() === 'hall' ? HALL_SRC : super.bdSrc; }
+  get bdL() { return this.bdSrc === HALL_SRC ? HALL_LOOK : super.bdL; }
+  async bdLoad(job) {
+    if (this.bdSrc !== HALL_SRC) return super.bdLoad(job);
+    try {
+      if (job !== this.bd.job || !this.renderer) return;
+      const hd = this.quality === 'hd', room = garageRoom(hd ? this.anisotropy : Math.min(this.anisotropy, 4), hd && !this.phone ? 2048 : 1024);
+      const sc = new THREE.Scene(), pm = new THREE.PMREMGenerator(this.renderer);
+      room.position.y = -1.1; sc.add(room, new THREE.AmbientLight(0xffffff, 2.4));
+      this.bd.env = pm.fromScene(sc, 0.02, 0.1, 120).texture;
+      pm.dispose(); sc.remove(room); room.position.y = 0;
+      if (job !== this.bd.job || !this.renderer) { disposeTree(room); return; }
+      this.bdAdopt(room);
+      this.bd.state = 'ready';
+      if (simpleBackground()) { this.bdButton(); return; }
+      this.bdPlace(); this.bdShow(true); this.render(); this.bdButton(); this.bdCheckSpeed();
+    } catch { if (job === this.bd.job) { this.bd.state = 'failed'; this.bdButton(); } }
+  }
+  bdLook(on, base) {
+    super.bdLook(on, base);
+    this.scene.environment = on && this.bd.env ? this.bd.env : this.envMap;
+  }
+  // a vehicle too long for the hall (an airliner, a train): the hall grows with it
+  bdPlace() {
+    super.bdPlace();
+    const r = this.bd.root, car = this.vehicle?.root;
+    if (!r || !car || this.bdSrc !== HALL_SRC) return;
+    const size = new THREE.Box3().setFromObject(car, true).getSize(new THREE.Vector3());
+    r.scale.setScalar(Math.max(1, Math.max(size.x, size.z) / 13, size.y / 4.6));
+    r.updateMatrixWorld(true);
+  }
+  bdDispose() { this.bd?.env?.dispose(); if (this.bd) this.bd.env = null; super.bdDispose(); }
+  // the background picked again (the game's room or the studio hall): the room in view now goes, the new one loads
+  setBackdropStyle(v) {
+    setBackdropStyle(v);
+    const B = this.bd;
+    if (!B?.kind || !this.renderer) return;
+    if (B.on) this.bdShow(false);
+    B.job++;
+    if (B.root) { this.scene.remove(B.root); disposeTree(B.root); B.lamps.forEach(l => l.dispose?.()); }
+    B.env?.dispose(); B.env = null;
+    B.root = null; B.chunks = []; B.lamps = []; B.state = 'idle';
+    this.scene.environment = this.envMap;
+    this.bdSync();
+    this.render();
+  }
   get phone() { return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; }
   // 'simple' keeps a view made on Simple as it is (its smoothing is set when it is made: the page makes a new one)
   setQuality(q) {
@@ -1378,7 +1806,9 @@ export class Showroom extends Viewer {
         if (n.endsWith('#paint') && role !== 'decal' && (!primary.size || primary.has(shaderOf(n)) || !shaderOf(n))) {
           const p = new THREE.MeshPhysicalMaterial();
           THREE.MeshStandardMaterial.prototype.copy.call(p, m);
-          Object.assign(p, {metalness: 0.3, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1, side: THREE.FrontSide});
+          // the colour coat keeps its depth under the lacquer: its own white sheen turned down (a dark red came out salmon),
+          // the sharp reflections are the clear coat's (from expcodes' fork, My Mods)
+          Object.assign(p, {metalness: 0.35, roughness: 0.42, specularIntensity: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1, side: THREE.FrontSide});
           // a paint material's picture that is a colour strip (16 x 256: the game's trim palette, which the export
           // also binds to the paint) made a car's paint near-black on the panels whose UVs fall in its dark rows
           // (the Comet S2): the paint is the configuration's colour on its own, as GTA VI Explorer shows it
@@ -1398,6 +1828,15 @@ export class Showroom extends Viewer {
           Object.assign(c, {transparent: true, opacity: Math.min(c.opacity, 0.35), roughness: 0.02, metalness: 0, envMapIntensity: 1.2, depthWrite: false});
           if (!c.map) c.color.set(0x20262c);
           c.userData.sgGlass = {opacity: c.opacity, colour: c.color.clone()};
+          // see-through glass lost its reflections with its opacity (the windscreen looked like a hole): what it reflects
+          // stays as bright as it would on solid glass, as on the cars in the game (from expcodes' fork, My Mods)
+          const before = c.onBeforeCompile, key0 = c.customProgramCacheKey?.bind(c);
+          c.onBeforeCompile = (sh, r) => {
+            before?.call(c, sh, r);
+            sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>',
+              'diffuseColor.a = clamp(max(diffuseColor.a, dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.3333)) * 1.8), 0.0, 1.0);\n#include <opaque_fragment>');
+          };
+          c.customProgramCacheKey = () => (key0 ? key0() : '') + '|sg-glass';
         } else if (m.transparent) {
           Object.assign(c, {opacity: Math.min(c.opacity, 0.7), roughness: 0.05, depthWrite: false});      // lamp lenses
         } else if (c.metalness >= 0.75) {
@@ -1571,8 +2010,11 @@ export class Showroom extends Viewer {
       if (!this.renderer) return;
       // each side lit for 320 ms, then the other: about 1.6 flashes a second a side, under WCAG 2.3.1's three
       if (this.sirens.on && !REDUCED()) this.lightUp(Math.floor((performance.now() - this.sirens.t0) / 160) % 4 < 2 ? 0 : 1);
+      // one draw a frame (GitHub #299): a turn of the turntable draws through the controls' 'change' listener, so the
+      // frame is drawn here only when it didn't (the light bars flashing on a car standing still)
+      const drawn = this.frameInfo.frames;
       this.controls.update();
-      this.render();
+      if (this.frameInfo.frames === drawn) this.render();
       if ((this.spin || (this.sirens.on && !REDUCED() && this.sirens.pattern !== 'steady')) && document.visibilityState !== 'hidden') this.raf = requestAnimationFrame(step);
     };
     this.raf = requestAnimationFrame(step);

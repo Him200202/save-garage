@@ -60,7 +60,8 @@ class Catalogue(unittest.TestCase):
                 self.assertIn('Bird in the Hand', e['sn'])
             # the bundled Bird in the Hand outfit (the mission's label, coa_helis) holds exactly these catalogue garments
             o = next(o for o in D.OUTFITS if o['who'] == who and o['label'] == '5f04e6e1')
-            owned = {k for k, _ in o['kits'] if int(k, 16) in items.ITEMS and items.ITEMS[int(k, 16)]['l'] == 4}
+            owned = {k for k, _ in o['kits'] if int(k, 16) in items.ITEMS and items.ITEMS[int(k, 16)]['l'] == 4
+                     and int(k, 16) not in items.OWNER_ONLY}         # 1.57.0: the vest, offered on its own, never by an outfit
             self.assertEqual(owned, ids)
 
     def test_notes_name_a_mission_or_window(self):
@@ -188,7 +189,8 @@ class Engine(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_bulk_buttons_leave_story_out(self):
         js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
-        self.assertIn("const wdBulkOK = e => (S.wd.story || !e.tg.includes('story')) && (S.wd.watch || !e.tg.includes('watch')) && !e.tg.includes('anycamo');", js)   # 1.55.0: and the camos for any gun
+        self.assertIn("const wdBulkOK = e => (S.wd.story || !e.tg.includes('story')) && (S.wd.watch || !e.tg.includes('watch')) && !e.tg.includes('anycamo')\n"
+                      "    && !(e.k === 'piercing' && e.l === 1);", js)   # 1.55.0: and the camos for any gun; 1.57.0: and the shop's piercings
         add_all = re.search(r'function wdAddAll\(.*?\n  \}\n', js, re.S).group(0)
         clothing = re.search(r'function wdAddClothing\(.*?\n  \}\n', js, re.S).group(0)
         self.assertIn('wdBulkOK(e)', add_all)                # Add everything

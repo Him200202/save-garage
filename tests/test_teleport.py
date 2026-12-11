@@ -21,6 +21,7 @@ import money
 import savedit
 import teleport
 import teleportdata
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 LUCIA, JASON = fl.joaat('player_lucia'), fl.joaat('player_jason')
 
@@ -387,7 +388,7 @@ const fs = require('fs'), zlib = require('zlib');
   const pts = JSON.parse(fs.readFileSync(0, 'utf8'));
   console.log(JSON.stringify(pts.map(([x, y, lv]) => { const r = m.groundAt(G, x, y, lv); return r.problem ? r.problem : [r.z, r.confidence, r.same, r.street, r.low, r.high, r.deck]; })));
 })();""" % (json.dumps((root / 'ui' / 'teleport-map.js').as_uri()), json.dumps(str(root / 'ui' / 'map' / 'ground.bin.gz')))
-        res = subprocess.run(['node', '-e', js], input=json.dumps(pts), capture_output=True, text=True, timeout=60)
+        res = nodescript.run(['node', '-e', js], input=json.dumps(pts), capture_output=True, text=True, timeout=60)
         self.assertEqual(res.returncode, 0, res.stderr[-2000:])
         got = json.loads(res.stdout)
         for (x, y, lv), j in zip(pts, got):
@@ -405,8 +406,11 @@ class MapFiles(unittest.TestCase):
         d = pathlib.Path(__file__).resolve().parent.parent / 'ui' / 'map'
         files = sorted(f.name for f in d.iterdir())
         # 1.53.0: the places from GTAVIMap (tools/gen_places.py, test_map_153.py) sit beside the map's own files
-        self.assertEqual(files, ['gamemap.bin.gz', 'ground.bin.gz', 'land.webp', 'leonida.json', 'places-vehicles.json', 'places.json', 'world.bin.gz'])
-        self.assertLess(sum((d / f).stat().st_size for f in files), 5 * 1024 * 1024)
+        # 1.57.0: map3d.json, the 3D map's levels and interiors (tools/gen_map3d.py, test_map3d_157.py), and
+        # minimap.bin.gz, the game's own pause-map shapes the Map and Night looks draw (tools/gen_minimap.py,
+        # test_map5_157.py; about 1.9 MB, so the folder's budget grew from 5 to 6.5 MB)
+        self.assertEqual(files, ['gamemap.bin.gz', 'ground.bin.gz', 'land.webp', 'leonida.json', 'map3d.json', 'minimap.bin.gz', 'places-vehicles.json', 'places.json', 'world.bin.gz'])
+        self.assertLess(sum((d / f).stat().st_size for f in files), 6.5 * 1024 * 1024)
         meta = json.loads((d / 'leonida.json').read_text('utf-8'))
         for f, n in meta['files'].items():
             self.assertEqual((d / f).stat().st_size, n, f)
@@ -476,7 +480,9 @@ class MapFiles(unittest.TestCase):
             self.assertEqual(pts, meta['gamemap']['layers'][k]['points'])
         self.assertEqual(o, len(b))
         self.assertEqual(kinds, [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 20, 21, 22, 23, 24, 25])
-        self.assertGreater(meta['gamemap']['layers'][kinds.index(20)]['shapes'], 5000)
+        # the lowest building layer has plenty of blocks (1.57.0: real building footprints from the game's map geometry,
+        # fewer but larger and cleaner than the old height-map guess, so this is lower than before)
+        self.assertGreater(meta['gamemap']['layers'][kinds.index(20)]['shapes'], 3000)
 
     def test_three_js_vendored(self):
         v = pathlib.Path(__file__).resolve().parent.parent / 'ui' / 'vendor' / 'three'
@@ -508,8 +514,10 @@ class Page(unittest.TestCase):
         self.assertNotIn('http', csp.replace('connect-src \'self\' blob: https://discord.com https://savegarage.dev;', '').replace('img-src \'self\' data: blob: https://savegarage.dev;', ''))
         # no other inline script, and no inline event handlers in the page or the code that writes it
         self.assertEqual(len(re.findall(rb'<script(?![^>]*\bsrc=)', html)), 1)
-        for f in ('index.html', 'app.js', 'teleport-map.js', 'teleport-gamemap.js'):
+        for f in ('index.html', 'app.js', 'teleport-map.js', 'teleport-gamemap.js') + tuple('map3d/' + p.name for p in (root / 'ui' / 'map3d').glob('*.js')):
             self.assertIsNone(re.search(r'<[^>]+\son[a-z]+="', (root / 'ui' / f).read_text('utf-8')), f)
+            if f.startswith('map3d/'):                    # the site's style-src has no 'unsafe-inline': styles only through CSSOM
+                self.assertNotIn(' style="', (root / 'ui' / f).read_text('utf-8'), f)
 
 
 class Tab(unittest.TestCase):
@@ -520,11 +528,12 @@ class Tab(unittest.TestCase):
         self.assertIn("['teleport', 'Teleport', 'pin']", js)
         self.assertIn('function panelTeleport(s)', js)
         self.assertNotIn('teleportGroup', js)
-        self.assertIn("import('./teleport-map.js')", js)
-        # 1.51.0: three views (the game map flat or tilted, the detailed 3D map), the choice kept in this browser
-        # 1.53.0: the dark flat map first (the default, under the places)
-        self.assertIn("[['dark', 'Dark map'], ['game2d', 'Game map (2D)'], ['game3d', 'Game map (3D)'], ['detail', 'Detailed 3D']]", js)
-        self.assertIn("'save-garage-teleport-view'", js)
+        self.assertIn("import('./teleport-map.js')", js)          # the ground grid and groundAt, as before
+        # 1.57.0: the map is the Leonida 3D map (ui/map3d/, test_map3d_157.py); its own Satellite, Map and Night looks
+        # and its 2D and 3D replace the four views of 1.51.0 to 1.56.0 (and their 'save-garage-teleport-view' choice)
+        self.assertIn("import('./map3d/map3d.js')", js)
+        self.assertIn("mode: 'app'", js)
+        self.assertNotIn("'save-garage-teleport-view'", js)
         tm = (pathlib.Path(__file__).resolve().parent.parent / 'ui' / 'teleport-map.js').read_text(encoding='utf-8')
         self.assertIn("import('./teleport-gamemap.js')", tm)
 

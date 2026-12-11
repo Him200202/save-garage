@@ -207,7 +207,10 @@ class Apply(unittest.TestCase):
         # (1.51.0: alone, outside VCIA Takedown, it is a costume piece Jason doesn't own, so allowed only per outfit)
         self.assertEqual(code(lambda: self.set_(self.b, 'jason', EMPTY_J, {'kits': [['6fa0a94b', 'cf0f312f']], 'label': 'cbe62f7c'})), 'unowned_garment')
         self.assertEqual(code(lambda: self.set_(self.b, 'jason', EMPTY_J, {'kits': [['6fa0a94b', 'cf0f312f']], 'label': 'cbe62f7c', 'allowUnwritten': True})), 'unknown_state')
-        self.assertEqual(code(lambda: self.set_(self.b, 'lucia', EMPTY_J, {'kits': [['6fa0a94b', '44e21c90']], 'label': 'cbe62f7c'})), 'unverified_garment')
+        # 1.57.0: on Lucia it is a piece of Jason's body (its garment family's model is mr1), refused as such even with the
+        # outfit's allowUnwritten (outfiteditor _body); it was refused as unverified_garment before
+        self.assertEqual(code(lambda: self.set_(self.b, 'lucia', EMPTY_J, {'kits': [['6fa0a94b', '44e21c90']], 'label': 'cbe62f7c'})), 'not_compatible')
+        self.assertEqual(code(lambda: self.set_(self.b, 'lucia', EMPTY_J, {'kits': [['6fa0a94b', '44e21c90']], 'label': 'cbe62f7c', 'allowUnwritten': True})), 'not_compatible')
         self.assertEqual(code(lambda: self.set_(self.b, 'lucia', EMPTY_J, {'kits': [['f8511dd0', '7374b376']], 'label': 'cbe62f7c'})), 'not_compatible')
 
     def test_states_for_the_page(self):
@@ -585,9 +588,9 @@ class GameUpdateWarning(unittest.TestCase):
         self.assertEqual(js.count('esc(BARE_UPDATE_NOTE)'), 2)     # the bare-outfit note and the Remove all clothing note
         self.assertNotIn('—', BARE_UPDATE_NOTE)                    # no em dash in user-facing text
 
-    def test_warning_in_all_twelve_languages(self):
+    def test_warning_in_all_thirteen_languages(self):
         files = sorted(self.I18N.glob('*.json'))
-        self.assertEqual(len(files), 12)
+        self.assertEqual(len(files), 13)
         for p in files:
             d = json.loads(p.read_text('utf-8'))
             self.assertIn(BARE_UPDATE_NOTE, d, p.stem)

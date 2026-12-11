@@ -95,10 +95,10 @@ class NoFilesTests(Uploads):
             self.assertIn("'%s'" % hint, JS[JS.index('const NO_FILES'):JS.index('function uploadNoFilesHelp(')])
         self.assertIn("'Delete the GTA VI save on the PS5.', AFTER_DELETE", body)
         self.assertIn('callout danger', body)
-        self.assertIn("${noFiles ? uploadNoFilesHelp(job.hint) : ''}", JS)
+        self.assertIn("${noFiles ? uploadNoFilesHelp(refusal.hint, refusal) : ''}", JS)   # keynote-157: it stays after a reconnect
 
     def test_its_texts_in_every_language(self):
-        self.assertEqual(len(LANGS), 12)
+        self.assertEqual(len(LANGS), 13)
         texts = ['The PS5 read the save list and stopped without taking the save, likely because the existing GTA VI save is still on the PS5.',
                  'The PS5 read the save list and stopped before any file. A GTA VI save is most likely still on the PS5, so it has nothing to receive (CE-120064-3, no data to transfer).',
                  'The PS5 stopped before any file arrived. If it says there is no data to transfer (CE-120064-3), a GTA VI save is still on the PS5.',
@@ -169,7 +169,8 @@ class NoGlobalIPv6Tests(Uploads):
     """ipv6detect (1.56.0, NW-102264-5): the PS5 asked for its data over IPv6, re-sent the power request without opening
     the data connection, and dt_source found no global IPv6 on the facing adapter (only a link-local one the console is
     not reaching, the CFI-71xx pattern). Wockstar recognises that from the tool's "wanted a global IPv6 ... found none"
-    line and steers to IPv4 up front, well before the ~30 s timeout, without touching the transport."""
+    line and says so up front, well before the ~30 s timeout, without touching the transport. Since 1.57.0 (#286) the card
+    says what is known to work (a network with IPv6) instead of steering to IPv4, which such PS5s turn down (#7)."""
     ASKED = '[compat] the PS5 asked for the newer console info: IPv6 data, oracle keys'
     FOUND_NONE = '[compat] wanted a global IPv6 data address but found none; using link-local'
     STEER = {'code': 'ipv6_no_global', 'platform': sys.platform}
@@ -177,7 +178,8 @@ class NoGlobalIPv6Tests(Uploads):
     def test_no_global_ipv6_fires_the_steer_card(self):
         hints, logs = self.run_upload(["[tcp] connection from ('192.0.2.2', 50000)", self.ASKED, self.FOUND_NONE])
         self.assertEqual(hints[-1], self.STEER)
-        self.assertTrue(any('no global IPv6 address' in m and 'Send over IPv4' in m for m in logs), logs)
+        # 1.57.0 (#286): no longer "turn on Send over IPv4", which PS5s asking for the newer answer turn down (#7)
+        self.assertTrue(any('no global IPv6 address' in m and 'rarely helps' in m and 'phone hotspot' in m for m in logs), logs)
 
     def test_global_ipv6_present_does_not_steer(self):
         # the console gets a global IPv6 and opens its data connection: a working send-back, never the steer
@@ -202,23 +204,23 @@ class NoGlobalIPv6Tests(Uploads):
         self.assertEqual(hints[-1], self.STEER)
         self.assertNotIn({'code': 'ipv6_data_unreached', 'platform': sys.platform}, hints)
 
-    def test_the_card_handles_the_hint_and_offers_ipv4(self):
-        body = JS[JS.index('function uploadNetworkHelp('):]
-        body = body[:body.index('\n  }\n')]
-        self.assertIn("hint?.code === 'ipv6_no_global'", body)
-        self.assertIn('ipv4Step(on)', body)
+    def test_the_card_handles_the_hint_and_says_what_works(self):
+        # 1.57.0 (#286): the card says nothing is lost and what is known to work, not Send over IPv4 (#7)
+        body = JS[JS.index("    if (hint?.code === 'ipv6_no_global') {"):]
+        body = body[:body.index("    if (hint?.code === 'ipv6_data_unreached') {")]
+        self.assertNotIn('ipv4Step(on)', body)
+        self.assertIn('ipv6Ways()', body)
 
     def test_its_texts_in_every_language(self):
-        texts = ['The PS5 asked for the save over IPv6, but this computer has no global IPv6 address.',
-                 'The PS5 connected over IPv4, then asked to receive the save over IPv6, and this computer has only a '
-                 'link-local IPv6 address for it, which the PS5 is not reaching.',
-                 'Send it over IPv4 instead:',
-                 'Keep this page open. Search again on the PS5 and select Wockstar.']
+        texts = ['This PS5 wants the save over IPv6, and this computer has no main IPv6 address.',
+                 'The PS5 connected over IPv4, then asked for the newer kind of answer, which sends the save over IPv6. '
+                 'On this network this computer has only a link-local IPv6 address, and the PS5 is not reaching it.',
+                 'Nothing is lost. Your edited save and the original stay on this computer, and you can send again from '
+                 'this page at any time.']
         for t in texts:
             self.assertIn(t, JS)
             self.assertNotIn('—', t)
             self.assertEqual(translated(t), [], t)
-
 
 if __name__ == '__main__':
     unittest.main()

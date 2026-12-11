@@ -1,9 +1,11 @@
 # Copyright (C) 2026 LotteWS. GNU GPL v3; see LICENSE.
 """Game-independent, version-checked replacement of existing Connected Storage files."""
 import copy
+import math
+import time
 import uuid
 from pathlib import Path
-from . import workspaces
+from . import errors, workspaces
 from .backup import backup,verify,select_container
 from .common import ToolError,read_json,require_gta6,write_json,safe_file,sha,canonical,now
 from .storage import atoms_of,rebuild_manifest,reference_fingerprint
@@ -19,7 +21,7 @@ def prepare(workspace,selected,mode,directory):
     plan={'schema':1,'id':uuid.uuid4().hex,'mode':mode,'workspace':str(workspace),
           'backup_sha256':sha((workspace/'backup.json').read_bytes()),'target':b['target'],'containers':[],'createdAt':now()}
     for name in names:
-        original=select_container(b,name)
+        original=select_container(b,name,'download')
         files=next(c['files'] for c in w['containers'] if c['name']==name);changes=[]
         for f in files:
             a=next(a for a in original['atoms'] if a['name']==f['name'])
@@ -45,7 +47,7 @@ def validate_plan(directory):
     seen=set();new_ids=set()
     for container in p['containers']:
         if container['name'] in seen:raise ToolError('Duplicate planned container')
-        seen.add(container['name']);c=select_container(b,container['name']);old={a['name']:a for a in c['atoms']}
+        seen.add(container['name']);c=select_container(b,container['name'],'download');old={a['name']:a for a in c['atoms']}
         changes=container['changes']
         if not changes or len({a['name'] for a in changes})!=len(changes):raise ToolError('Empty or duplicate planned changes')
         files={f['name']:f['path'] for x in w['containers'] if x['name']==container['name'] for f in x['files']}
@@ -68,7 +70,32 @@ def same_target(a,b):
     return all(str(a.get(k,''))==str(b.get(k,'')) for k in ('xuid','title_id','scid','pfn'))
 
 
-def execute(storage,directory,after_path,progress=lambda *args,**kwargs:None):
+# 1.57.0 (roxxiee.5oh, Discord, 10 Dec 2026): when another device holds the cloud's lock (AcquireLock: HTTP 409, service
+# code 2019, "locked by another client"), a send waits and asks again with the same lock id: these seconds between tries,
+# 3 minutes in all, or what the answer's Retry-After asks for (5 s to 2 minutes). How long the cloud keeps a lock nobody
+# gives back is not known; this only covers a game that closes, or a lock that ends, while Wockstar waits.
+LOCK_WAITS=(30,30,60,60)
+
+
+def take_lock(storage,record,wait=None):
+    """storage.acquire_lock(), waiting between tries while another device holds the lock (wait(seconds, try, tries) is
+    True when Cancel stopped it). The lock error it ends with carries lock_waited: the seconds waited for it."""
+    start=time.monotonic()
+    for attempt in range(len(LOCK_WAITS)+1):
+        try:
+            return storage.acquire_lock()
+        except Exception as exc:
+            if wait is None or not errors.lock_refusal(exc):raise
+            if attempt<len(LOCK_WAITS):
+                seconds=LOCK_WAITS[attempt];asked=getattr(exc,'retry_after',None)
+                if asked:seconds=min(max(int(math.ceil(asked)),5),120)
+                record('LockWait',seconds=seconds,attempt=attempt+1)
+                if not wait(seconds,attempt+1,len(LOCK_WAITS)):continue
+            exc.lock_waited=int(time.monotonic()-start)
+            raise
+
+
+def execute(storage,directory,after_path,progress=lambda *args,**kwargs:None,wait=None):
     directory=Path(directory);plan,source=validate_plan(directory);require_gta6(plan['target']);require_gta6(storage.target)
     if not same_target(plan['target'],storage.target) or storage.identity.xuid!=plan['target']['xuid']:raise ToolError('The connected account or game differs from the upload preview')
     if storage.http.audit.environment!='microsoft-live' and not storage.http.mock:raise ToolError('Unsupported transport environment')
@@ -81,12 +108,20 @@ def execute(storage,directory,after_path,progress=lambda *args,**kwargs:None):
         journal['stage']=stage;write_json(directory/'journal.json',journal);progress(stage)
     record('Preflight')
     try:
-        storage.acquire_lock();locked=True;record('AcquireLock')
+        # a lock an earlier send may still hold (its answer never came, or its release failed): given back first
+        leftover=storage.release_leftover() if hasattr(storage,'release_leftover') else None
+        if leftover:record('ReleaseLeftoverLock',result=leftover)
+        take_lock(storage,record,wait);locked=True;record('AcquireLock')
         fresh=backup(storage,directory/'before-upload');record('IndependentBackupVerified')
         preflight={}
         ids={a['atom'].split(',')[0].lower() for c in fresh['containers'] for a in c['atoms']}
         for entry in plan['containers']:
-            before=select_container(fresh,entry['name']);old=select_container(source,entry['name'])
+            # the save's container in the list just read from the cloud (backup.select_container, 1.58.0): one that
+            # differs from the download's name in upper/lower case only is taken for a send of edits alone, where the
+            # checks below then require its version and manifest to be exactly the download's
+            before=select_container(fresh,entry['name'],'cloud',fold_case=plan['mode']=='edited')
+            old=select_container(source,entry['name'],'download')
+            if before['container']['fileName']!=entry['name']:record('CloudNameCase',name=entry['name'],cloud=before['container']['fileName'])
             if not before.get('etag'):raise ToolError('The server returned no version; upload refused')
             if {a['name'] for a in before['atoms']}!={a['name'] for a in old['atoms']}:raise ToolError('The cloud file set differs from this backup')
             if plan['mode']=='edited':
@@ -97,7 +132,7 @@ def execute(storage,directory,after_path,progress=lambda *args,**kwargs:None):
             if any(a['atom'].split(',')[0].lower() in ids for a in entry['changes']):raise ToolError('New object identifier conflicts with an existing cloud object')
             preflight[entry['name']]=before
         for entry in plan['containers']:
-            name=entry['name'];before=preflight[name]
+            before=preflight[entry['name']];name=before['container']['fileName']    # the cloud's own name for it
             current,response=storage.manifest(name);old=read_json(safe_file(directory/'before-upload',before['manifest_path']))
             etag=response.headers.get('etag') or before['etag']
             if canonical(current)!=canonical(old) or etag!=before['etag']:raise ToolError('Concurrent cloud modification; no further save will be written')
@@ -132,7 +167,8 @@ def execute(storage,directory,after_path,progress=lambda *args,**kwargs:None):
         record('Failed',error_type=type(exc).__name__,index_update_confirmed=updated)
         raise
     finally:
-        if locked:
+        # also after an AcquireLock that got no answer (lock_ext still set): the cloud may have given the lock
+        if locked or getattr(storage,'lock_ext',None):
             try:storage.release_lock(uploaded=updated or update_attempted);record('ReleaseLock')
             except Exception as exc:
                 journal['lock_release_failed']=True;record('ReleaseLockFailed',error_type=type(exc).__name__)

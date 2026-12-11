@@ -32,6 +32,19 @@ def raw(rules=(), profiles=None, firewall=None, third=None):
             'thirdParty': third}
 
 
+def inner_of(script):
+    """The PowerShell an elevated run hands over as -EncodedCommand."""
+    m = re.search(r"'-EncodedCommand', '([A-Za-z0-9+/=]+)'", script)
+    return base64.b64decode(m[1]).decode('utf-16-le') if m else ''
+
+
+def added_rules(inner):
+    """The rules an elevated add's New-NetFirewallRule lines make, as status() would read them back."""
+    prog = re.match(r"\$p = '((?:[^']|'')*)';", inner)[1].replace("''", "'")
+    return [rule(name.replace("''", "'"), proto, port, prof, prog) for name, prof, proto, port in
+            re.findall(r"New-NetFirewallRule -DisplayName '((?:[^']|'')*)' .*?-Profile (\w+) -Protocol (\w+) -LocalPort ([\d-]+)", inner)]
+
+
 class FakeWindows:
     """run= for winfirewall: answers the status PowerShell with the current rules, and the elevated add with a return
     code (adding the rules when it is 0). Records every command."""
@@ -41,15 +54,12 @@ class FakeWindows:
     def __call__(self, cmd, **kw):
         self.calls.append(cmd)
         script = cmd[-1]
-        if 'Start-Process' in script and "'netsh.exe'" in script:
+        if 'Start-Process' in script and 'New-NetFirewallRule' in inner_of(script):     # the elevated add
             if self.code == 0:
-                path = re.search(r"'-f', '\"(.+?)\"'", script)[1]
-                for line in Path(path).read_text('utf-8').splitlines():
-                    name, prof, proto, port = re.search(r'name="([^"]+)".*profile=(\w+).*protocol=(\w+) localport=([\d-]+)', line).groups()
-                    self.rules.append(rule(name, proto, port, prof.capitalize(), PROG))
+                self.rules += added_rules(inner_of(script))
             return subprocess.CompletedProcess(cmd, self.code, '', '')
         if 'Start-Process' in script:                      # the elevated Disable-NetFirewallRule run
-            inner = base64.b64decode(re.search(r"'-EncodedCommand', '([A-Za-z0-9+/=]+)'", script)[1]).decode('utf-16-le')
+            inner = inner_of(script)
             ids = [x.replace("''", "'") for x in re.findall(r"'((?:[^']|'')*)'", inner.split(');')[0])]
             self.disabled.append(ids)
             if self.code == 0:
@@ -139,19 +149,22 @@ class StatusAndAllow(unittest.TestCase):
         self.assertEqual(r['result'], 'added')
         self.assertEqual(r['status']['missing'], [])
         elevate = win.calls[0][-1]
-        self.assertIn("Start-Process -FilePath 'netsh.exe'", elevate)
+        self.assertIn("Start-Process -FilePath 'powershell.exe'", elevate)
         self.assertIn('-Verb RunAs', elevate)
-        self.assertFalse((self.data / 'firewall_rules.txt').exists())      # the script file is removed afterwards
+        self.assertNotIn('netsh', elevate + inner_of(elevate))
+        self.assertFalse((self.data / 'firewall_rules.txt').exists())      # no script file
 
-    def test_the_netsh_script(self):
-        s = W.netsh_script(PROG)
-        lines = [x for x in s.split('\r\n') if x]
+    def test_the_add_script(self):
+        s = W.add_script(PROG)
+        self.assertTrue(s.startswith("$p = '%s';" % PROG))
+        lines = re.findall(r'New-NetFirewallRule [^;]+', s)
         self.assertEqual(len(lines), 2)
         for line, proto, port in zip(lines, ('TCP', 'UDP'), ('1004-1005', '1006')):
-            self.assertTrue(line.startswith('advfirewall firewall add rule name="Wockstar PS5 '))
-            for part in ('dir=in', 'action=allow', 'program="%s"' % PROG, 'profile=private', 'remoteip=localsubnet',
-                         'protocol=' + proto, 'localport=' + port):
+            self.assertTrue(line.startswith("New-NetFirewallRule -DisplayName 'Wockstar PS5 "))
+            for part in ('-Direction Inbound', '-Action Allow', '-Program $p', '-Profile Private', '-RemoteAddress LocalSubnet',
+                         '-Protocol ' + proto, '-LocalPort ' + port, '-ErrorAction Stop'):
                 self.assertIn(part, line)
+        self.assertIn('catch { exit 4 }', s)
 
     def test_cancelled_uac_prompt(self):
         win = FakeWindows(code=W.CANCELLED)
@@ -167,48 +180,9 @@ class StatusAndAllow(unittest.TestCase):
         self.assertEqual(W.allow(self.data, 'C:\\a"b\\python.exe', run=win)['result'], 'failed')
         self.assertFalse(any('Start-Process' in c[-1] for c in win.calls))
 
-    def test_single_quote_in_the_data_folder_is_escaped(self):
-        cmd = W.elevate_command(Path("C:/Users/O'Neil/Wockstar/firewall_rules.txt"))
-        self.assertIn("O''Neil", cmd)
-
-    def test_allow_writes_single_crlf_without_double_cr(self):
-        written = {}
-
-        def capture(cmd, **kw):
-            script = cmd[-1]
-            if 'Start-Process' in script and "'netsh.exe'" in script:
-                path = re.search(r"'-f', '\"(.+?)\"'", script)[1]
-                written['bytes'] = Path(path).read_bytes()
-                return subprocess.CompletedProcess(cmd, 0, '', '')
-            return subprocess.CompletedProcess(cmd, 0, json.dumps(raw()), '')
-
-        W.allow(self.data, PROG, run=capture, public=True, private=True)
-        data = written.get('bytes', b'')
-        self.assertIn(b'localport=1004-1005\r\n', data)
-        self.assertIn(b'localport=1006\r\n', data)
-        self.assertNotIn(b'\r\r\n', data)
-
-    def test_allow_writes_single_crlf_under_windows_text_mode(self):
-        # Linux writes text as given, so the test above passes there with or without newline=''. This one makes
-        # Path.write_text do what Windows does when newline is not given ("\n" written as "\r\n"), so the double CR shows.
-        def windows_write_text(self, data, encoding=None, errors=None, newline=None):
-            with open(self, 'w', encoding=encoding, errors=errors, newline='\r\n' if newline is None else newline) as f:
-                return f.write(data)
-
-        written = {}
-
-        def capture(cmd, **kw):
-            script = cmd[-1]
-            if 'Start-Process' in script and "'netsh.exe'" in script:
-                written['bytes'] = Path(re.search(r"'-f', '\"(.+?)\"'", script)[1]).read_bytes()
-                return subprocess.CompletedProcess(cmd, 0, '', '')
-            return subprocess.CompletedProcess(cmd, 0, json.dumps(raw()), '')
-
-        with patch.object(Path, 'write_text', windows_write_text):
-            W.allow(self.data, PROG, run=capture, public=True, private=True)
-        data = written['bytes']
-        self.assertEqual(data.count(b'\r\n'), 4)
-        self.assertNotIn(b'\r\r\n', data)
+    def test_single_quote_in_the_program_path_is_escaped(self):
+        inner = inner_of(W.elevate_command("C:/Users/O'Neil/Wockstar/app/python/python.exe"))
+        self.assertIn("$p = 'C:/Users/O''Neil/Wockstar/app/python/python.exe';", inner)
 
 
 class Api(unittest.TestCase):
@@ -238,24 +212,24 @@ class Api(unittest.TestCase):
                 patch.object(W, 'allow', return_value={'result': 'added', 'status': {}}) as al:
             self.assertEqual(self.call('GET', '/api/firewall')[1]['missing'], [])
             self.assertEqual(self.call('POST', '/api/firewall/allow')[1]['result'], 'added')
-            st.assert_called_once_with(app.PY)
-            al.assert_called_once_with(app.DATA, app.PY, public=False, private=True)
+            st.assert_called_once_with(app.FW_PROGRAM)
+            al.assert_called_once_with(app.DATA, app.FW_PROGRAM, public=False, private=True)
 
     def test_allow_public_only_when_asked(self):
         import app
         with patch.object(W, 'supported', return_value=True), patch.object(W, 'allow', return_value={'result': 'added', 'status': {}}) as al:
             self.call('POST', '/api/firewall/allow', {'public': True, 'private': False})
-            al.assert_called_once_with(app.DATA, app.PY, public=True, private=False)
+            al.assert_called_once_with(app.DATA, app.FW_PROGRAM, public=True, private=False)
             al.reset_mock()
             self.call('POST', '/api/firewall/allow', {'public': 'yes', 'private': False})      # only a real true counts
-            al.assert_called_once_with(app.DATA, app.PY, public=False, private=True)
+            al.assert_called_once_with(app.DATA, app.FW_PROGRAM, public=False, private=True)
 
     def test_disable_endpoint(self):
         import app
         with patch.object(W, 'supported', return_value=True), \
                 patch.object(W, 'disable_blocks', return_value={'result': 'disabled', 'status': {}, 'skipped': []}) as dis:
             self.assertEqual(self.call('POST', '/api/firewall/disable', {'ids': ['{A}', '{B}']})[1]['result'], 'disabled')
-            dis.assert_called_once_with(['{A}', '{B}'], app.PY)
+            dis.assert_called_once_with(['{A}', '{B}'], app.FW_PROGRAM)
             for bad in ({}, {'ids': []}, {'ids': 'x'}, {'ids': [1]}, {'ids': ['x'] * 65}):
                 self.assertNotEqual(self.call('POST', '/api/firewall/disable', bad)[0], 200)
             self.assertEqual(dis.call_count, 1)
@@ -334,8 +308,53 @@ class BlockRules(unittest.TestCase):
                                'COMODO Firewall': 'comodo', 'ZoneAlarm Free Firewall': 'zonealarm', 'Reset Shield': ''})
 
     def test_status_asks_for_the_rule_details(self):
-        for field in ('DisplayName', 'DisplayGroup', 'PolicyStoreSource', 'PolicyStoreSourceType', '$_.Name'):
+        for field in ('DisplayName', 'DisplayGroup', 'PolicyStoreSource', 'PolicyStoreSourceType', '$_.Name', 'productState'):
             self.assertIn(field, W.PS_STATUS)
+
+    # productState (wscapi): state bits 0xF000 (0x1000 on, 0 off, 0x2000 snoozed, 0x3000 expired), owner bits 0x0F00
+    # (0x100 Microsoft), definitions 0x00F0 (0x10 out of date). 1.58.0: 0x61100 is Microsoft's own, not stale definitions.
+    ON = str(0x41000)                                  # another vendor's, on, definitions up to date
+    ON_STALE_DEFS = str(0x41010)                       # on, definitions out of date (still on)
+    OFF = str(0x40000)                                 # listed but switched off
+    SNOOZED = str(0x42000)                             # snoozed
+
+    def test_only_firewalls_reported_on_are_named(self):
+        # the 1.56.0 false positive: a product that is listed but switched off, expired or half-removed (a leftover OEM
+        # McAfee trial on a Malwarebytes-only PC, a half-removed Kaspersky) must not be named as an active firewall.
+        r = W.evaluate(raw(third=[{'name': 'McAfee Firewall', 'state': self.OFF},
+                                  {'name': 'Kaspersky Plus', 'state': self.SNOOZED},
+                                  {'name': 'Malwarebytes', 'state': self.OFF}]), PROG)
+        self.assertEqual(r['thirdParty'], [])
+        self.assertEqual(r['thirdPartyInfo'], [])
+
+    def test_no_third_party_av_names_nothing(self):
+        self.assertEqual(W.evaluate(raw(third=[]), PROG)['thirdParty'], [])
+        self.assertEqual(W.evaluate(raw(third=None), PROG)['thirdParty'], [])
+
+    def test_a_firewall_reported_on_is_still_named(self):
+        # detection must keep working when the product really is on (both the up-to-date and out-of-date status bytes).
+        r = W.evaluate(raw(third=[{'name': 'McAfee Firewall', 'state': self.ON},
+                                  {'name': 'Norton 360', 'state': self.ON_STALE_DEFS},
+                                  {'name': 'Avast Antivirus', 'state': self.OFF}]), PROG)
+        self.assertEqual(r['thirdParty'], ['McAfee Firewall', 'Norton 360'])
+        self.assertEqual({x['name']: x['vendor'] for x in r['thirdPartyInfo']}, {'McAfee Firewall': 'mcafee', 'Norton 360': 'norton'})
+
+    def test_unreadable_or_absent_state(self):
+        # plain strings (old cached status, the other tests) keep the product named: no state, no reason to drop it. 1.58.0:
+        # a product PS_STATUS read with a blank or garbage state can't show it is on, so it isn't named.
+        r = W.evaluate(raw(third=['Norton 360', {'name': 'ESET Security', 'state': ''}, {'name': 'Comodo', 'state': 'x'}]), PROG)
+        self.assertEqual(r['thirdParty'], ['Norton 360'])
+        self.assertEqual(r['thirdPartyIgnored'], [{'name': 'Comodo', 'why': 'off'}, {'name': 'ESET Security', 'why': 'off'}])
+
+    def test_failed_add_doesnt_blame_a_switched_off_firewall(self):
+        # with only a switched-off McAfee listed, a refused add must not be reported as a third-party firewall in charge
+        # (which would name McAfee); it falls back to the plain refused reason.
+        off = {'checked': True, 'thirdParty': []}
+        self.assertEqual(W.fail_reason(None, 1, off), 'refused')
+        on = {'checked': True, 'thirdParty': ['McAfee Firewall']}
+        # 1.58.0: nor by one that is on: the elevated add failing is Windows refusing the rules (lowgraphiics)
+        self.assertEqual(W.fail_reason(None, 1, on), 'refused')
+        self.assertEqual(W.fail_reason(None, 0, dict(on, missing=['TCP 1004'])), 'third_party')
 
 
 class DisableBlocks(unittest.TestCase):
@@ -390,14 +409,14 @@ class DisableBlocks(unittest.TestCase):
         self.assertEqual((r['result'], r['status']['publicMissing']), ('added', []))
         self.assertEqual(sorted(x['name'] for x in win.rules if x['profile'] == 'Public'), [W.RULE_TCP_PUBLIC, W.RULE_UDP_PUBLIC])
         self.assertEqual(len(win.rules), 4)                                   # the private pair isn't added twice
-        lines = [x for x in W.netsh_script(PROG, True, True).split('\r\n') if x]
-        self.assertEqual([re.search('profile=(\\w+)', x)[1] for x in lines], ['private', 'private', 'public', 'public'])
-        self.assertTrue(all('remoteip=localsubnet' in x for x in lines))
+        lines = re.findall(r'New-NetFirewallRule [^;]+', W.add_script(PROG, True, True))
+        self.assertEqual([re.search('-Profile (\\w+)', x)[1] for x in lines], ['Private', 'Private', 'Public', 'Public'])
+        self.assertTrue(all('-RemoteAddress LocalSubnet' in x for x in lines))
         self.assertEqual(W.allow(self.tmp.name, PROG, run=win, public=False, private=False)['result'], 'failed')
 
 
 class PageText(unittest.TestCase):
-    """The new firewall card text (1.53.0) is on the page and in all 12 languages, with no em dash."""
+    """The new firewall card text (1.53.0) is on the page and in all 13 languages, with no em dash."""
     ROOT = Path(__file__).resolve().parents[1]
     NEW = ['A rule in Windows Firewall blocks the PS5’s connections to Wockstar, so pairing and sending back can fail with CE-{0}-{1}.',
            'Open Windows Security, then Firewall & network protection, then Allow an app through firewall, and allow Python or Wockstar on private networks. Then check again.',
@@ -425,7 +444,7 @@ class PageText(unittest.TestCase):
             for part in re.split(r'\{\d\}', k):
                 self.assertIn(part, block, k)
         files = sorted((self.ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 12)
+        self.assertEqual(len(files), 13)
         for f in files:
             d = json.loads(f.read_text('utf-8'))
             for k in self.NEW + vendors:

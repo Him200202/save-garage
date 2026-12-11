@@ -3,9 +3,10 @@
 
 Windows only. windows/launch_xbox_app_broker.ps1 starts windows/native_storage_broker.ps1 inside the Xbox app's package
 (Invoke-CommandInDesktopPackage), where the Xbox app's own sign-in can sign requests. The broker:
-- runs as the signed-in Windows user, never elevated, and installs or downloads nothing;
-- signs and sends only GETs of this account's Title Hub history (to find GTA VI) and requests under GTA VI's own
-  Connected Storage for this account (titlestorage.xboxlive.com/connectedstorage/users/xuid(<you>)/scids/<GTA VI>);
+- runs as the signed-in Windows user and never asks for elevation (it is elevated only when Wockstar itself was
+  started with Run as administrator), and installs or downloads nothing;
+- signs and sends only GETs of this account's Title Hub history and of GTA VI's own Title Hub entry (to find GTA VI),
+  and requests under GTA VI's own Connected Storage for this account (titlestorage.xboxlive.com/connectedstorage/users/xuid(<you>)/scids/<GTA VI>);
 - talks to this process over a named pipe only this Windows user can open, and exits when the pipe closes, or after a
   minute if nothing connects. No token, cookie or password is written anywhere or passed to this process."""
 import io
@@ -19,7 +20,7 @@ import sys
 import time
 import uuid
 
-from .common import ToolError, read_json, require_gta6, target_metadata
+from .common import LinkLost, ToolError, read_json, require_gta6, target_metadata
 from .errors import CodedError, broker_detail, broker_init
 
 CREATE_NO_WINDOW = 0x08000000
@@ -34,8 +35,8 @@ MACHINES = {0xAA64: 'ARM64', 0x8664: 'AMD64', 0x014C: 'x86'}
 
 
 def native_machine_info():
-    """('ARM64' | 'AMD64' | 'x86' | ..., how it was found): the PC's own processor, not this process's. An x64 Save
-    Garage emulated on an ARM PC reads AMD64 from its environment, and 1.54.0 reported exactly that on a Windows on ARM
+    """('ARM64' | 'AMD64' | 'x86' | ..., how it was found): the PC's own processor, not this process's. An x64 Wockstar
+    emulated on an ARM PC reads AMD64 from its environment, and 1.54.0 reported exactly that on a Windows on ARM
     PC (the error was xbox_gaming_services, never xbox_windows_arm). So, in order: IsWow64Process2 with its argument
     types declared (a bare pseudo-handle through ctypes is not reliable), the machine-wide PROCESSOR_ARCHITECTURE in the
     registry (the real processor, whatever emulation shows), then this process's own environment."""
@@ -275,13 +276,124 @@ def run_launcher(command, timeout, notes=None):
     return subprocess.run(command, capture_output=True, timeout=timeout, creationflags=CREATE_NO_WINDOW)
 
 
+# 1.57.0 (#264: KarmaNyx and AsWePass got past "network failure (OSError)" by running Wockstar as administrator). A
+# failure's details say whether Wockstar runs elevated, and when the link to the broker fails, what became of the
+# broker: how long the link had sat unused, and whether the broker ended itself (its state file says so, with what it
+# threw) or its process ended without a word (closed from outside, or crashed). A process at the person's own level
+# (the Xbox app, a game booster, a cleanup tool) can end a broker that isn't elevated, never one that is.
+TOKEN_QUERY = 0x0008
+TOKEN_ELEVATION = 20
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+STILL_ACTIVE = 259
+ERROR_ACCESS_DENIED = 5
+ERROR_INVALID_PARAMETER = 87
+
+
+def elevated():
+    """True when Wockstar runs elevated (Run as administrator), False when it doesn't, None when it can't tell (not
+    Windows, or Windows wouldn't say)."""
+    if os.name != 'nt':
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        a = ctypes.WinDLL('advapi32', use_last_error=True)
+        k.GetCurrentProcess.argtypes = []
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        k.CloseHandle.restype = wintypes.BOOL
+        a.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+        a.OpenProcessToken.restype = wintypes.BOOL
+        a.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                          ctypes.POINTER(wintypes.DWORD)]
+        a.GetTokenInformation.restype = wintypes.BOOL
+        token = wintypes.HANDLE()
+        if not a.OpenProcessToken(k.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(token)):
+            return None
+        try:
+            value, size = wintypes.DWORD(0), wintypes.DWORD(0)
+            if not a.GetTokenInformation(token, TOKEN_ELEVATION, ctypes.byref(value), ctypes.sizeof(value), ctypes.byref(size)):
+                return None
+            return bool(value.value)
+        finally:
+            k.CloseHandle(token)
+    except Exception:           # no ctypes.WinDLL, a refused call: it can't tell
+        return None
+
+
+def admin_line(broker=None):
+    """The job log's line for a failed Xbox job on Windows (ui/app.js reads "Wockstar as administrator: yes"), with
+    the broker's own answer when it gave one (its state file's 'elevated')."""
+    words = {True: 'yes', False: 'no'}
+    line = 'Wockstar as administrator: ' + words.get(elevated(), 'unknown')
+    own = (getattr(broker, 'state', None) or {}).get('elevated')
+    if isinstance(own, bool):
+        line += '; Xbox app link as administrator: ' + words[own]
+    return line
+
+
+def process_state(pid):
+    """'running', 'ended' or None (can't tell) for the broker's process, by the id its state file gave. A process Wockstar
+    may not look at is 'out of reach' (it runs elevated, or as someone else). An id Windows gave to another
+    program since is 'ended'."""
+    if os.name != 'nt' or not isinstance(pid, int) or pid <= 0:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        k.GetExitCodeProcess.restype = wintypes.BOOL
+        k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        k.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        k.CloseHandle.restype = wintypes.BOOL
+        handle = k.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            err = ctypes.get_last_error()
+            return 'ended' if err == ERROR_INVALID_PARAMETER else 'out of reach' if err == ERROR_ACCESS_DENIED else None
+        try:
+            code = wintypes.DWORD(0)
+            if not k.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return None
+            if code.value != STILL_ACTIVE:
+                return 'ended'
+            name, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+            if k.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size)) and \
+                    not name.value.lower().endswith('powershell.exe'):
+                return 'ended'
+            return 'running'
+        finally:
+            k.CloseHandle(handle)
+    except Exception:
+        return None
+
+
+LOSS_GRACE = 0.5
+# what a lost link says about the broker's process (process_state), for the log
+PROCESS_WORDS = {'ended': 'the broker\'s process ended without finishing (closed from outside, or crashed)',
+                 'running': 'the broker\'s process is still running', 'out of reach': 'the broker\'s process is out of reach'}
+
+
 # broker failures that, on Windows on ARM, may well be the processor: the sign-in library didn't load or never answered
 ARM_SUSPECT = ('xbox_app_missing', 'xbox_gaming_services', 'xbox_broker_failed', 'xbox_broker_timeout')
 
 
+def link_kind(exc):
+    """An exception's class with its errno and Windows error number, for the log: never its message."""
+    parts = [type(exc).__name__]
+    for name in ('errno', 'winerror'):
+        value = getattr(exc, name, None)
+        if isinstance(value, int):
+            parts.append('%s %d' % (name, value))
+    return ', '.join(parts)
+
+
 class NativeBroker:
     def __init__(self, target=None, *, data_dir, scripts_dir):
-        from .common import write_json
         if target:
             self.target = require_gta6(target_metadata(target))
             if not self.target['xuid']:
@@ -291,12 +403,26 @@ class NativeBroker:
         script = Path(scripts_dir) / 'launch_xbox_app_broker.ps1'
         if os.name != 'nt' or not script.is_file():
             raise ToolError('xbox_windows_required')
+        self.script, self.data_dir = script, Path(data_dir)
         self.stream = None
         self.state = {}
         self.launch_notes = []
-        clear_stale_sessions(Path(data_dir) / 'broker')
-        self.job = Path(data_dir) / 'broker' / uuid.uuid4().hex
+        self.job = None
+        self.dropped = False            # the link failed (drop): the next request starts a new broker (restart)
+        self.restarts = 0
+        self.pid = None                 # the broker's process id and when the link last carried an answer (loss_note)
+        self.used = None
+        self._launch()
+
+    def _launch(self):
+        """Starts the broker process for self.target and connects to it (a new session folder and pipe each time)."""
+        from .common import write_json
+        self.launch_notes = []
+        self.pid = self.used = None     # this broker's, never the last one's (loss_note)
+        clear_stale_sessions(self.data_dir / 'broker')
+        self.job = self.data_dir / 'broker' / uuid.uuid4().hex
         self.job.mkdir(parents=True)
+        script = self.script
         try:
             metadata, ready = self.job / 'target.json', self.job / 'state.json'
             write_json(metadata, self.target)
@@ -325,6 +451,33 @@ class NativeBroker:
         except BaseException:
             self.close()
             raise
+        self.dropped = False
+
+    def drop(self):
+        """The link to the broker failed (1.57.0, #264): let it go without the close command (nothing may be listening),
+        remove its session folder, and mark it so the next request starts a new one (restart). A broker that is still
+        running exits when its pipe closes."""
+        stream, self.stream = self.stream, None
+        if stream is not None:
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
+        if getattr(self, 'job', None) is not None:
+            shutil.rmtree(self.job, ignore_errors=True)
+        self.dropped = True
+
+    def restart(self):
+        """A new broker for the same account and game, in place of one whose link failed: the same checks as the first
+        start (a different account in the Xbox app is xbox_account_changed). Raises the start's own error."""
+        if not self.dropped:
+            self.drop()
+        self.restarts += 1
+        try:
+            self._launch()
+        except BaseException:
+            self.dropped = True         # still to be started again: a later request (giving the lock back) tries once more
+            raise
 
     def _connect(self, ready):
         deadline = time.monotonic() + STARTUP_SECONDS
@@ -337,14 +490,23 @@ class NativeBroker:
             if state.get('errorType'):
                 raise CodedError(broker_init(state), broker_detail(state))
             if state.get('ready'):
+                pid = state.get('pid')
+                self.pid = pid if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None
                 # Connect first, so a refusal below can tell the broker to stop rather than leave it waiting.
-                raw = open('\\\\.\\pipe\\' + self.pipe_name, 'r+b', buffering=0)
+                # 1.57.0: a pipe that isn't there (the broker stopped right after it said ready) is the broker's
+                # failure, which start() tries once more, never an unnamed FileNotFoundError
+                try:
+                    raw = open('\\\\.\\pipe\\' + self.pipe_name, 'r+b', buffering=0)
+                except OSError as e:
+                    raise CodedError('xbox_broker_failed', 'Could not open the broker pipe (%s)%s'
+                                     % (link_kind(e), self.loss_note())) from None
                 self.stream = io.BufferedRWPair(raw, raw, 65536)
                 if ((self.target['xuid'] and state.get('xuid') != self.target['xuid']) or not state.get('server_profile_verified')
                         or not re.fullmatch(r'\d{1,20}', str(state.get('xuid', '')))):
                     raise CodedError('xbox_account_changed', 'Native broker account/profile mismatch')
                 self.target['xuid'] = state['xuid']
                 self.state = state
+                self.used = time.monotonic()
                 return
             time.sleep(0.1)
         raise CodedError('xbox_broker_timeout', 'Native broker startup timed out; no app login state inferred')
@@ -353,17 +515,67 @@ class NativeBroker:
         if self.stream is None:
             raise ToolError('Native broker connection is closed')
         raw = json.dumps(payload, ensure_ascii=True, separators=(',', ':')).encode() + b'\n'
-        self.stream.write(raw)
-        self.stream.flush()
-        line = self.stream.readline()
+        # 1.57.0 (#264, bacon.24): a broker that stopped makes the write fail (on Windows a pipe whose other end closed
+        # gives a bare OSError, errno 22): the request never left. A failure after it, or no answer, may follow a request
+        # the broker did send. Transport tells the two apart (LinkLost.sent) and starts a new broker.
+        try:
+            self.stream.write(raw)
+            self.stream.flush()
+        except (OSError, ValueError) as exc:
+            raise LinkLost(link_kind(exc) + self.loss_note(), sent=False) from None
+        try:
+            line = self.stream.readline()
+        except (OSError, ValueError) as exc:
+            raise LinkLost(link_kind(exc) + self.loss_note(), sent=True) from None
         if not line:
-            raise ToolError('Native broker disconnected; inspect the upload journal before retrying')
-        result = json.loads(line)
+            raise LinkLost('the broker closed the pipe' + self.loss_note(), sent=True)
+        try:
+            result = json.loads(line)
+        except ValueError:
+            raise LinkLost('an unreadable answer', sent=True) from None
+        self.used = time.monotonic()
         if result.get('native_error'):
+            # the broker's WebException.Status and socket error number (1.57.0) say how the connection failed in any
+            # Windows language; its message is translated
+            extra = ''.join(' [%s %s]' % (name, re.sub(r'[^A-Za-z0-9-]', '', str(result[key]))[:40])
+                            for key, name in (('web_status', 'web'), ('socket_error', 'socket')) if result.get(key) not in (None, ''))
             raise ToolError('Native request failed: ' + str(result.get('hresult')) + ' / ' +
                             str(result.get('stage')) + ' / ' + str(result.get('native_error')) + ' / ' +
-                            str(result.get('diagnostic', '')))
+                            str(result.get('diagnostic', '')) + extra)
         return result
+
+    def loss_note(self):
+        """What became of the broker whose link just failed (1.57.0, #264), as '; '-led parts for LinkLost's kind: how long
+        the link had sat unused, and whether the broker ended itself (its state file is complete: what it threw, at which
+        line) or its process ended without a word, or still runs. Never an account, a path or a message."""
+        parts = []
+        used = getattr(self, 'used', None)
+        if used is not None:
+            parts.append('unused for %d s' % max(0, time.monotonic() - used))
+        job, pid = getattr(self, 'job', None), getattr(self, 'pid', None)
+
+        def finished():
+            try:
+                state = read_json(Path(job) / 'state.json') if job is not None else None
+            except (OSError, ValueError):
+                return None
+            return state if isinstance(state, dict) and state.get('complete') else None
+        state, proc = finished(), None
+        if state is None:
+            proc = process_state(pid)
+            if proc == 'running':       # a broker that is stopping closes its pipe a moment before it writes its state
+                time.sleep(LOSS_GRACE)
+                state = finished()
+                proc = process_state(pid) if state is None else None
+        if state is not None:
+            what = ' '.join(re.sub(r'[^A-Za-z0-9.]', '', str(state[k]))[:80] for k in ('errorType', 'hresult') if state.get(k))
+            line = re.sub(r'[^0-9]', '', str(state.get('errorLine') or ''))[:6]
+            if line:
+                what += ' at line ' + line
+            parts.append('the broker ended itself' + (' (%s)' % what.strip() if what.strip() else ', with no error'))
+        elif PROCESS_WORDS.get(proc):
+            parts.append(PROCESS_WORDS[proc])
+        return ''.join('; ' + p for p in parts)
 
     def close(self):
         if self.stream:
@@ -373,9 +585,10 @@ class NativeBroker:
                 pass
             try:
                 self.stream.close()
-            except OSError:
+            except (OSError, ValueError):
                 pass
             self.stream = None
+        self.dropped = False            # closed on purpose: not started again
         # target.json and state.json hold the account's XUID and gamertag: they go with the session.
         if getattr(self, 'job', None) is not None:
             shutil.rmtree(self.job, ignore_errors=True)
@@ -395,7 +608,9 @@ class NativeIdentity:
         self.token = self
 
     def validate(self):
-        if self.broker.stream is None or not self.broker.state.get('server_profile_verified'):
+        # a broker whose link failed (dropped) is started again by the next request (Transport, 1.57.0)
+        if (self.broker.stream is None and not getattr(self.broker, 'dropped', False)) \
+                or not self.broker.state.get('server_profile_verified'):
             raise ToolError('Native broker session is not authenticated')
 
     def authorization_header(self):

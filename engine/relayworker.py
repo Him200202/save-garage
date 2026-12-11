@@ -90,20 +90,19 @@ class RelayWorker:
         auth = self.signer.sign(body + str(when).encode())              # per-install folds in the install id; else today's
         inst = ['-H', 'X-SG-Install: ' + self.signer.headers()['X-SG-Install']] if self.signer.headers() else []
         # the request bytes go to curl on stdin (--data-binary @-), never on the command line
-        cmd = [self.curl, '-q', '-sS', '-m', str(timeout), '--connect-timeout', str(self.CONNECT_TIMEOUT),
+        cmd = [self.curl, '-q', '-sS'] + garlic.revoke_args(self.curl) + [
+               '-m', str(timeout), '--connect-timeout', str(self.CONNECT_TIMEOUT),
                '-X', 'POST', '-H', 'Content-Type: application/octet-stream',
                '-H', 'X-SG-Time: %d' % when, '-H', 'X-SG-Auth: ' + auth,
-               '-H', 'X-SG-Ver: ' + (self.version or '')[:16]] + inst + ['--data-binary', '@-',
-               '-D', '-', '-o', '-', '-w', r'\n%{http_code}', self.url]
+               '-H', 'X-SG-Ver: ' + (self.version or '')[:16]] + inst + ['--data-binary', '@-'] + list(
+               garlic.ANSWER_ARGS) + ['-o', '-', self.url]
         try:
             r = subprocess.run(cmd, input=body, capture_output=True, timeout=timeout + 10, creationflags=NOWIN)
         except (subprocess.SubprocessError, OSError) as e:
             raise garlic.NetworkError('relay: ' + type(e).__name__)
-        if r.returncode != 0:
+        if garlic.curl_exit(r.returncode, r.stdout, cmd) != 0:   # an exit 43 after a whole answer is that answer
             raise garlic.NetworkError('relay: curl %d' % r.returncode)
-        out, _, code = r.stdout.rpartition(b'\n')
-        headers, out = _headers(out)            # the response's headers come first (-D -), then the key
-        status = int(code) if code.strip().isdigit() else 0
+        status, headers, out = garlic.parse_response(r.stdout)    # the response's headers (-D -), then the key
         if status == 429:
             raise garlic.RateLimited(429, None)
         if status == 401:                       # the request's time was outside the relay's window: this computer's clock
@@ -286,14 +285,15 @@ class RelayCrypto:
         token, no answer, an older relay without the endpoint, too many asks). Sends no token and nothing of a save."""
         if not self.token:
             return 'unknown'
-        cmd = [self.curl, '-q', '-sS', '-m', str(self.STATUS_TIMEOUT), '--connect-timeout', str(self.STATUS_TIMEOUT),
-               '-H', 'Accept: application/json', '-o', '-', '-w', r'\n%{http_code}', self.status_url()]
+        cmd = [self.curl, '-q', '-sS'] + garlic.revoke_args(self.curl) + [
+               '-m', str(self.STATUS_TIMEOUT), '--connect-timeout', str(self.STATUS_TIMEOUT),
+               '-H', 'Accept: application/json'] + list(garlic.ANSWER_ARGS) + ['-o', '-', self.status_url()]
         try:
             r = subprocess.run(cmd, capture_output=True, timeout=self.STATUS_TIMEOUT + 5, creationflags=NOWIN)
         except (subprocess.SubprocessError, OSError):
             return 'unknown'
-        out, _, code = r.stdout.rpartition(b'\n')
-        if r.returncode != 0 or code.strip() != b'200':
+        code, _h, out = garlic.parse_response(r.stdout)
+        if garlic.curl_exit(r.returncode, r.stdout, cmd) != 0 or code != 200:
             return 'unknown'
         try:
             v = __import__('json').loads(out[:4096]).get('crypt')
@@ -431,18 +431,26 @@ class RelayCrypto:
             conf.append('header = "X-SG-Name: %s"' % name)
         if account:
             conf.append('header = "X-SG-Account: %s"' % account)
-        cmd = [self.curl, '-q', '-sS', '-m', str(self.TIMEOUT), '--connect-timeout', str(self.CONNECT_TIMEOUT),
-               '-X', 'POST', '--data-binary', '@' + str(src), '-D', '-', '-o', str(dest), '-w', r'\n%{http_code}',
+        # on Windows curl runs in the result's folder and gets both files from there (garlic.curl_file), so a folder name
+        # Windows' curl can't take never reaches it (1.57.0)
+        got, cwd = garlic.curl_file(dest)
+        sent = garlic.curl_file(src, cwd)[0] if cwd else str(src)
+        got = got if cwd else str(dest)
+        cmd = [self.curl, '-q', '-sS'] + garlic.revoke_args(self.curl) + [
+               '-m', str(self.TIMEOUT), '--connect-timeout', str(self.CONNECT_TIMEOUT),
+               '-X', 'POST', '--data-binary', '@' + sent] + list(garlic.ANSWER_ARGS) + ['-o', got,
                '-K', '-', self.url]
         try:
-            out, err, returncode = run_stoppable(cmd, ''.join(c + '\n' for c in conf).encode('ascii'), self.TIMEOUT + 15, stop)
+            out, err, returncode = run_stoppable(cmd, ''.join(c + '\n' for c in conf).encode('ascii'), self.TIMEOUT + 15, stop,
+                                                 cwd=cwd)
         except (subprocess.SubprocessError, OSError) as e:
             raise BackupNetworkError('network: backup service: ' + type(e).__name__) from None
+        returncode = garlic.curl_exit(returncode, out, cmd, cwd)  # an exit 43 after a whole answer is that answer
+        if returncode in garlic.LOCAL_FILE_EXITS:   # the save or the result's file on this computer, not the service
+            raise garlic.LocalFileError(returncode, str(dest if returncode == 23 else src))
         if returncode != 0:
             raise BackupNetworkError('network: backup service: curl %d' % returncode)
-        out, _, code = out.rpartition(b'\n')
-        headers, out = _headers(out)
-        status = int(code) if code.strip().isdigit() else 0
+        status, headers, _out = garlic.parse_response(out)
         body = b''
         if status != 200:
             try:
@@ -453,31 +461,20 @@ class RelayCrypto:
         return status, headers, body
 
 
-def _headers(out):
-    """curl's -D - output at the start of out: (the last response's headers with lower-case names, what follows them).
-    The last response's count (a 100 Continue can come first)."""
-    headers, m = {}, garlic.Garlic.HEAD.match(out)
-    while m:
-        headers = {}
-        for line in m.group(0).splitlines()[1:]:
-            k, colon, v = line.partition(b':')
-            if colon:
-                headers[k.strip().lower().decode('latin-1')] = v.strip().decode('latin-1')
-        out = out[m.end():]; m = garlic.Garlic.HEAD.match(out)
-    return headers, out
-
-
 def retry_after(value):
     return garlic.retry_after(value)
 
 
-def run_stoppable(cmd, stdin, timeout, stop=None):
+def run_stoppable(cmd, stdin, timeout, stop=None, cwd=None):
     """subprocess.run(cmd) with stdin, its output captured, ended at `timeout` seconds (subprocess.TimeoutExpired) or as
-    soon as stop is set (the process is killed, garlic.Cancelled). Returns (stdout, stderr, return code)."""
+    soon as stop is set (the process is killed, garlic.Cancelled). Returns (stdout, stderr, return code). cwd: the
+    folder it runs in, when given."""
+    where = {'cwd': cwd} if cwd else {}
     if stop is None:
-        r = subprocess.run(cmd, input=stdin, capture_output=True, timeout=timeout, creationflags=NOWIN)
+        r = subprocess.run(cmd, input=stdin, capture_output=True, timeout=timeout, creationflags=NOWIN, **where)
         return r.stdout, r.stderr, r.returncode
-    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NOWIN)
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NOWIN,
+                         **where)
     box = {}
 
     def talk():

@@ -33,6 +33,7 @@ import synth  # noqa: F401  (adds engine/ to sys.path)
 import copyedits
 import featurelib as fl
 import garage
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TEMPESTA = '1044926f'
@@ -211,7 +212,7 @@ eval(take('  const GA_TRACKER_STATE = ', '  // the note on a police car picked t
 @unittest.skipUnless(shutil.which('node'), 'node is not installed')
 class ThePage(unittest.TestCase):
     def test_ui(self):
-        r = subprocess.run(['node', '-e', UI_SCRIPT, str(ROOT / 'ui' / 'app.js')], capture_output=True, text=True, timeout=60)
+        r = nodescript.run(['node', '-e', UI_SCRIPT, str(ROOT / 'ui' / 'app.js')], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_wiring(self):
@@ -226,7 +227,7 @@ class ThePage(unittest.TestCase):
             self.assertIn(s, app)
 
 
-# the page's new English strings (dev_scratch/i18n/delta_156_garage.py writes their 12 translations)
+# the page's new English strings (dev_scratch/i18n/delta_156_garage.py writes their 13 translations)
 EN = [
     'This car is in an impound lot, and Wockstar takes a tracker out only of a car parked in one of your garages.',
     'This car is in a safehouse’s parking. Wockstar takes its tracker out there only with Experimental on.',
@@ -257,7 +258,7 @@ EN = [
 class Translations(unittest.TestCase):
     def test_every_language(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 12)
+        self.assertEqual(len(files), 13)
         self.assertTrue(EN)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))

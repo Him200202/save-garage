@@ -6,7 +6,10 @@ for other tools. Nothing here writes a save: a shared car goes in through the Ga
 "shared"), with the add path's checks, fresh identities, and the read-back check of every other Garage edit.
 
 WHAT A SHARED CAR IS (the car dict, the same in a code, a file and the API)
-  model   8 hex   the record's model (garagedata.MODELS); the spec is always joaat(<model>_base_spec), so not stored
+  model   8 hex   the record's model (garagedata.MODELS); the spec is joaat(<model>_base_spec) unless 'spec' says
+                  otherwise
+  spec    "police", optional (1.58.0): the record is on the model's police spec (garage.POLICE_SPEC); left out for the
+                  base spec, so every older code and file is a base-spec car (LIVERIES AND THE POLICE SPEC)
   preset  8 hex   OriginalPresets (garage.V_PRESET), the configuration preset; 00000000 for none
   name    [8 hex, 8 hex]  the phone app's name, NameOptions1 and NameOptions2 (garage.V_B3, V_A5): a word of
                   vehiclenames.NAMES each, 00000000 for none
@@ -21,7 +24,28 @@ WHAT A SHARED CAR IS (the car dict, the same in a code, a file and the API)
   marker, what is in the trunk (bags and their contents under the trunk row: cargo, not the car), and the plate_text
   words when the record holds its own plate (garage.py PLATE WORD; the plate is in the code).
 
-THE CODE: SGV1-<base64url>
+THE CODE (1.57.0): SGV2-<base62>, sharecode2.py: the same car as SGV1 in fewer characters and only letters and digits
+  (base62, nothing a chat's markdown changes). The model and preset as places in Wockstar's tables, a mod-shop row's
+  item as "the item of the car's own part word for this slot" (one bit for most of them), a 24-bit checksum; the words
+  as SGV1 writes them (the frozen tables, then the words added since). encode writes SGV2; decode reads SGV2 and SGV1
+  (encode_v1 still writes SGV1). docs/vehicle-share.md has the layout.
+
+LIVERIES AND THE POLICE SPEC (sharelivery-158; Discord thread 1580456614287122503, 1.57.0: a shared Police Sultan with
+  a police livery imported, but the car didn't keep the livery)
+  A livery is one part word of the record (its Livery slot): a code carries every word in its order and the import
+  writes exactly those words, the rows under the car and the preset (44 shareable cars of the owner's and players'
+  saves shared and read back, 19 of them imported into another save and shared again: identical). The Sultan has no
+  police spec and none of the game's police liveries (its six are rally and paint-job ones), so a police livery on a
+  Sultan is another model's part (Parts from other cars, or the Mod shop's Force), which the game may not draw: notes()
+  names it on the import card ('livery_other') rather than saying nothing; the word goes in as shared, never dropped.
+  What a code did not carry up to 1.57.0 is the record's spec: a car on its model's police spec (garage.py POLICE
+  SPEC, the game's police build) went in on the base spec. Since 1.58.0 the car dict has 'spec': 'police' for it
+  (export), SGV2 writes one 1 bit after the rows (only then: a code without it reads as before, and 1.57.0 refuses one
+  with it as share_bad_code), the file has the field, prepare() builds the record on the police spec and
+  garage._verify_shared reads it back. SGV1 has no place for it (encode_v1: share_unsupported). A record on a spec
+  that is neither goes in on the base spec, as before (dropped['spec']).
+
+THE OLD CODE: SGV1-<base64url>
   base64url (RFC 4648 section 5, no padding) of a big-endian bit string, zero-padded to a byte, then the CRC-32 (zlib)
   of b'SGV1' + those bytes, 4 bytes. docs/vehicle-share.md has the bit layout. Known part words, items and slot suffixes
   are indices into the frozen tables of vehicleshare_data.py; unknown ones are written whole (raw 32 bits), so every car
@@ -68,12 +92,16 @@ import garagedata as gd
 import garagelooks as gl
 import garagemods as gm
 import garagestock as gs
+import standout
 import standoutdata as sd
 import vehiclenames as vn
+import sharecode2 as sc2
 import vehicleshare_data as vd
 
-VERSION = 1
+VERSION = 1                           # SGV1, the old code (still read)
 PREFIX = 'SGV%d' % VERSION
+VERSION2 = 2                          # SGV2, the code encode writes (1.57.0)
+PREFIX2 = 'SGV%d' % VERSION2
 FILE_FORMAT, FILE_VERSION, FILE_EXT = 'save-garage-vehicles', 1, '.sgvehicle.json'
 MAX_CODE = 8000                       # characters, after taking out spaces and line breaks (the longest real car: ~1,300)
 MAX_FILE = 1024 * 1024                # bytes
@@ -93,7 +121,9 @@ CTRL = re.compile(r'[\x00-\x1f\x7f<>]')
 PLATE_ALPHABET = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 PLACEHOLDERS = ('BOB  RU\x00', 'BOB  RU ')            # the game's "no plate", NUL or space last, as records hold it
 CAR_KEYS = {'model', 'preset', 'name', 'plate', 'words', 'rows'}
-FILE_CAR_KEYS = CAR_KEYS | {'label', 'note'}
+OPT_KEYS = {'spec'}                                    # 1.58.0: 'spec': 'police', only when the record is on it
+ALL_KEYS = CAR_KEYS | OPT_KEYS
+FILE_CAR_KEYS = ALL_KEYS | {'label', 'note'}
 MARKER = 0x41c9fac3                                    # the non-spawnable marker (garage.OMITTED_PARTS)
 # slots a car's own row is never at: the property, garage and parking spot slots (as garage._standout_build refuses)
 NEVER_SLOTS = frozenset({g.S_PROPERTY, g.S_AMBIENT, g.S_GARAGE, *g.SPOT})
@@ -271,9 +301,11 @@ def _plate_ok(p):
 
 def check_car(car, code='share_bad_code'):
     """The car dict read strictly (the rules under UNTRUSTED INPUT) -> the same dict, normalised (lower-case hex)."""
-    if not isinstance(car, dict) or set(car) - CAR_KEYS or not CAR_KEYS <= set(car):
+    if not isinstance(car, dict) or set(car) - ALL_KEYS or not CAR_KEYS <= set(car):
         raise _err(code, 'fields')
     model = _hex8(car['model'], 'model', code)
+    if 'spec' in car and (car['spec'] != 'police' or model not in g.POLICE_SPEC):
+        raise _err(code, 'spec')                        # SPEC: only 'police', only on a model that has a police spec
     preset = _hex8(car['preset'], 'preset', code)
     name = car['name']
     if not isinstance(name, list) or len(name) != 2:
@@ -303,18 +335,29 @@ def check_car(car, code='share_bad_code'):
         rs.append([_h(item), _h(slot), r[2], r[3]])
     if len({r[1] for r in rs}) != len(rs):
         raise _err(code, 'rows')
-    return {'model': _h(model), 'preset': _h(preset), 'name': [_h(x) for x in n], 'plate': car['plate'],
-            'words': [_h(w) for w in ws], 'rows': rs}
+    out = {'model': _h(model), 'preset': _h(preset), 'name': [_h(x) for x in n], 'plate': car['plate'],
+           'words': [_h(w) for w in ws], 'rows': rs}
+    if 'spec' in car:
+        out['spec'] = 'police'
+    return out
 
 
 # ---------------------------------------------------------------- the code
 def encode(car, use_base=True):
-    """A car dict -> its code. use_base False writes the words without a build to start from (for measuring)."""
+    """A car dict -> its code, SGV2 (1.57.0). use_base False writes the words without a build to start from (for
+    measuring)."""
+    return encode2(car, use_base)
+
+
+def encode_v1(car, use_base=True):
+    """A car dict -> its old SGV1 code (what 1.52.0 to 1.56.0 wrote; for the tests and the measurements)."""
     car = check_car(car)
     mh = int(car['model'], 16)
     m = g.MODELS.get(mh)
     if m is None:
         raise _err('share_unknown_model')
+    if 'spec' in car:
+        raise _err('share_unsupported', 'spec')         # SGV1 has no place for it (SPEC): SGV2 carries it
     w = _Writer()
     w.put(mh, 32)
     preset = int(car['preset'], 16)
@@ -409,13 +452,15 @@ def clean(text):
 
 
 def decode(text):
-    """A code -> the car dict. Raises the codes under REFUSED."""
+    """A code (SGV2 or SGV1) -> the car dict. Raises the codes under REFUSED."""
     t = clean(text)
     if re.fullmatch(r'(?i)SG\d{1,3}-[LJ]-.*', t):
         raise _err('share_outfit_code')
     m = re.fullmatch(r'(?i)SGV(\d{1,3})-(.*)', t)
     if not m:
         raise _err('share_not_code')
+    if int(m.group(1)) == VERSION2:
+        return _decode2(m.group(2))[0]
     if int(m.group(1)) != VERSION:
         raise _err('share_version', m.group(1))
     data = m.group(2)
@@ -504,12 +549,299 @@ def _index(i, n):
     return i
 
 
+# ---------------------------------------------------------------- the SGV2 code (1.57.0, sharecode2.py)
+# After the checksum (sharecode2.to_base62), as bits:
+#   gamma(set - 1)                       the table set (sharecode2.py TABLE SETS)
+#   ref MODELS                           the model
+#   1 bit (+ ref PRESETS)                the preset, or none
+#   1 bit (+7+7), 2 bits (+48)           the name and the plate, as SGV1
+#   2 bits and the words                 as SGV1 (a build's key as ref PRESETS), a word against WORDS2: SGV1's frozen
+#                                        words, then the set's sharecode2 words, in SGV1's tiers
+#   gamma(rows), then each row: its slot (SGV1's codes, the suffix against SUFFIXES2), its item, equipped, quantity (SGV1)
+#   (1 bit)                              1.58.0, only for a car on its police spec: a 1 (LIVERIES AND THE POLICE SPEC)
+#   An item: where the car has part words whose mod-shop item goes at this slot (ROWITEMS, "cands"), 0 and its place
+#   among them (1 bit and no more for most rows); else where it is the item of one of the car's part words (any slot,
+#   "own"), 10 and its place among those; else 11 and ref ITEMS2 (SGV1's frozen items, then the set's). A choice that
+#   can't be taken isn't written (no cands: no first bit; no own: no second).
+_V2 = {}
+
+
+def _v2(t):
+    """The SGV2 tables of set t: (word index, words, item index, items, suffixes, {word: [(item, suffix)]})."""
+    if t not in _V2:
+        words = vd.WORDS + sc2.table('words', t)
+        items = vd.ITEMS + sc2.table('items', t)
+        rows = {}
+        for w, it, s in sc2.table('rowitems', t):
+            rows.setdefault(w, []).append((it, s))
+        _V2[t] = ({w: i for i, w in enumerate(words)}, words, {x: i for i, x in enumerate(items)}, items,
+                  vd.SUFFIXES + sc2.table('suffixes', t), rows)
+    return _V2[t]
+
+
+def _put_word2(w, x, T):
+    i = T[0].get(x)
+    if i is not None:
+        for prefix, plen, bits, base in WORD_TIERS:
+            if i - base < 1 << bits:
+                w.put(prefix, plen)
+                w.put(i - base, bits)
+                return
+    w.put(0b111, 3)
+    w.put(x, 32)
+
+
+def _word2_bits(x, T):
+    i = T[0].get(x)
+    if i is not None:
+        for _, plen, bits, base in WORD_TIERS:
+            if i - base < 1 << bits:
+                return plen + bits
+    return 35
+
+
+def _get_word2(r, T):
+    for prefix, plen, bits, base in WORD_TIERS:
+        if r.get(1) == 0:
+            i = base + r.get(bits)
+            if i >= len(T[1]):
+                raise ValueError('word index')
+            return T[1][i]
+    return r.get(32)
+
+
+def _uniq(xs):
+    out = []
+    for x in xs:
+        if x not in out:
+            out.append(x)
+    return out
+
+
+def _row_choices(words, slot, mname, T):
+    """(cands, own): the items the car's part words put at this slot, and the items of any of its part words."""
+    own, cands = [], []
+    for wd in words:
+        for it, s in T[5].get(wd, ()):
+            own.append(it)
+            if mname and J('slotid_vmod_%s_base_%s' % (mname, s)) & M32 == slot:
+                cands.append(it)
+    return _uniq(cands), _uniq(own)
+
+
+def _width(n):
+    return max(n - 1, 0).bit_length()
+
+
+def _put_item2(w, item, cands, own, t, T):
+    if cands:
+        if item in cands:
+            w.put(0, 1)
+            w.put(cands.index(item), _width(len(cands)))
+            return
+        w.put(1, 1)
+    if own:
+        if item in own:
+            w.put(0, 1)
+            w.put(own.index(item), _width(len(own)))
+            return
+        w.put(1, 1)
+    n = len(T[3])
+    k = n.bit_length()
+    i = T[2].get(item)
+    if i is None:
+        w.put(n, k)
+        w.put(item, 32)
+    else:
+        w.put(i, k)
+
+
+def _get_item2(r, cands, own, T):
+    if cands and r.get(1) == 0:
+        return cands[_index(r.get(_width(len(cands))), len(cands))]
+    if own and r.get(1) == 0:
+        return own[_index(r.get(_width(len(own))), len(own))]
+    n = len(T[3])
+    i = r.get(n.bit_length())
+    if i == n:
+        return r.get(32)
+    return T[3][_index(i, n)]
+
+
+def _bits2(car, t, use_base):
+    T = _v2(t)
+    mh = int(car['model'], 16)
+    m = g.MODELS[mh]
+    w = sc2.Writer()
+    sc2.put_set(w, t)
+    sc2.put_ref(w, 'models', t, mh)
+    preset = int(car['preset'], 16)
+    w.put(1 if preset else 0, 1)
+    if preset:
+        sc2.put_ref(w, 'presets', t, preset)
+    n1, n2 = (int(x, 16) for x in car['name'])
+    w.put(1 if (n1 or n2) else 0, 1)
+    if n1 or n2:
+        w.put(vn.INDEX[n1] if n1 else 0, 7)
+        w.put(vn.INDEX[n2] if n2 else 0, 7)
+    plate = car['plate']
+    if plate in PLACEHOLDERS:
+        w.put(PLACEHOLDERS.index(plate), 2)
+    else:
+        w.put(2, 2)
+        for c in plate:
+            w.put(PLATE_ALPHABET.index(c), 6)
+    words = [int(x, 16) for x in car['words']]
+    best = (_gamma_bits(len(words) - 1) + sum(_word2_bits(x, T) for x in words), None)
+    if use_base:
+        for kind, key, base in bases(mh):
+            ops = _diff(base, words)
+            bits = 2 + (sc2.ref_bits('presets', t, key) if kind == BASE_BUILD else 0) + 16 + \
+                sum(_gamma_bits(c) + _gamma_bits(d) + _gamma_bits(len(i)) + sum(_word2_bits(x, T) for x in i) for c, d, i in ops)
+            if bits < best[0]:
+                best = (bits, (kind, key, base, ops))
+    if best[1] is None:
+        w.put(BASE_NONE, 2)
+        w.gamma(len(words) - 1)
+        for x in words:
+            _put_word2(w, x, T)
+    else:
+        kind, key, base, ops = best[1]
+        w.put(kind, 2)
+        if kind == BASE_BUILD:
+            sc2.put_ref(w, 'presets', t, key)
+        w.put(_fingerprint(base), 16)
+        for c, d, ins in ops:
+            w.gamma(c)
+            w.gamma(d)
+            w.gamma(len(ins))
+            for x in ins:
+                _put_word2(w, x, T)
+    sfx = {J('slotid_vmod_%s_base_%s' % (m['name'], s)) & M32: i for i, s in enumerate(T[4])} if m['name'] else {}
+    sw = _width(len(T[4]))
+    w.gamma(len(car['rows']))
+    for item, slot, eq, qty in car['rows']:
+        item, slot = int(item, 16), int(slot, 16)
+        if slot in sfx:
+            w.put(0, 1)
+            w.put(sfx[slot], sw)
+        elif slot == g.S_TRUNK:
+            w.put(0b10, 2)
+        elif slot == g.S_REGISTRATION:
+            w.put(0b110, 3)
+        else:
+            w.put(0b111, 3)
+            w.put(slot, 32)
+        cands, own = _row_choices(words, slot, m['name'], T)
+        _put_item2(w, item, cands, own, t, T)
+        w.put(1 if eq else 0, 1)
+        w.put(1 if qty != 1 else 0, 1)
+        if qty != 1:
+            w.gamma(qty - 2)
+    if car.get('spec') == 'police':                     # SPEC (1.58.0): one 1 bit after the rows, only then
+        w.put(1, 1)
+    return w.bits()
+
+
+def encode2(car, use_base=True):
+    """A car dict -> its SGV2 code, with the table set that gives the shortest code (ties: the oldest)."""
+    car = check_car(car)
+    if int(car['model'], 16) not in g.MODELS:
+        raise _err('share_unknown_model')
+    best = None
+    for t in range(1, sc2.SETS + 1):
+        v, n = _bits2(car, t, use_base)
+        if best is None or n < best[1]:
+            best = (v, n)
+    return '%s-%s' % (PREFIX2, sc2.to_base62(PREFIX2, *best))
+
+
+def _decode2(data):
+    """The base62 data of an SGV2 code -> (car dict, how its words are written: BASE_NONE...)."""
+    v, n = sc2.from_base62(PREFIX2, data)
+    try:
+        r = sc2.Reader(v, n)
+        t = sc2.get_set(r)
+        T = _v2(t)
+        mh = sc2.get_ref(r, 'models', t)
+        preset = sc2.get_ref(r, 'presets', t) if r.get(1) else 0
+        n1 = n2 = 0
+        if r.get(1):
+            i1, i2 = r.get(7), r.get(7)
+            if i1 > len(vn.NAMES) or i2 > len(vn.NAMES) or not (i1 or i2):
+                raise ValueError('name')
+            n1 = vn.NAMES[i1 - 1][1] if i1 else 0
+            n2 = vn.NAMES[i2 - 1][1] if i2 else 0
+        pk = r.get(2)
+        if pk == 3:
+            raise ValueError('plate')
+        plate = PLACEHOLDERS[pk] if pk < 2 else ''.join(PLATE_ALPHABET[_index(r.get(6), len(PLATE_ALPHABET))] for _ in range(8))
+        m = g.MODELS.get(mh)
+        if m is None:
+            raise _err('share_unknown_model')
+        kind = r.get(2)
+        if kind == BASE_NONE:
+            nw = r.gamma() + 1
+            if nw > MAX_WORDS:
+                raise ValueError('words')
+            words = [_get_word2(r, T) for _ in range(nw)]
+        else:
+            key = sc2.get_ref(r, 'presets', t) if kind == BASE_BUILD else 0
+            fp = r.get(16)
+            base = _base(mh, kind, key)
+            if base is None or _fingerprint(base) != fp:
+                raise _err('share_base_changed')
+            words, at = [], 0
+            while True:
+                c, d, k = r.gamma(), r.gamma(), r.gamma()
+                if at + c + d > len(base) or len(words) + c + k > MAX_WORDS:
+                    raise ValueError('words')
+                words += base[at:at + c]
+                at += c + d
+                words += [_get_word2(r, T) for _ in range(k)]
+                if at == len(base):
+                    break
+        sw = _width(len(T[4]))
+        nrows = r.gamma()
+        if nrows > MAX_ROWS:
+            raise ValueError('rows')
+        rows = []
+        for _ in range(nrows):
+            if r.get(1) == 0:
+                if not m['name']:
+                    raise ValueError('slot')
+                slot = J('slotid_vmod_%s_base_%s' % (m['name'], T[4][_index(r.get(sw), len(T[4]))])) & M32
+            elif r.get(1) == 0:
+                slot = g.S_TRUNK
+            elif r.get(1) == 0:
+                slot = g.S_REGISTRATION
+            else:
+                slot = r.get(32)
+            cands, own = _row_choices(words, slot, m['name'], T)
+            item = _get_item2(r, cands, own, T)
+            eq = bool(r.get(1))
+            qty = r.gamma() + 2 if r.get(1) else 1
+            rows.append([_h(item), _h(slot), eq, qty])
+        police = False
+        if r.left():                                    # SPEC (1.58.0): a 1 bit, the police spec, and nothing after
+            if r.get(1) != 1 or r.left() or mh not in g.POLICE_SPEC:
+                raise ValueError('bits left over')
+            police = True
+    except ValueError as e:
+        raise _err('share_bad_code', str(e)) from e
+    car = {'model': _h(mh), 'preset': _h(preset), 'name': [_h(n1), _h(n2)], 'plate': plate,
+           'words': [_h(w) for w in words], 'rows': rows}
+    if police:
+        car['spec'] = 'police'
+    return check_car(car), kind
+
+
 # ---------------------------------------------------------------- the file
 def build_file(cars):
     """[car dict, with optional 'label' and 'note'] -> the file's text."""
     out = []
     for c in cars:
-        x = check_car({k: c[k] for k in CAR_KEYS if k in c}, 'share_bad_file')
+        x = check_car({k: c[k] for k in ALL_KEYS if k in c}, 'share_bad_file')
         for k in ('label', 'note'):
             if c.get(k):
                 x[k] = c[k]
@@ -554,7 +886,7 @@ def parse_file(text):
         if not isinstance(c, dict) or set(c) - FILE_CAR_KEYS:
             raise _err('share_bad_file', where + ': fields')
         try:
-            x = check_car({k: c[k] for k in CAR_KEYS if k in c}, 'share_bad_file')
+            x = check_car({k: c[k] for k in ALL_KEYS if k in c}, 'share_bad_file')
         except fl.FeatureError as e:
             raise _err('share_bad_file', '%s: %s' % (where, getattr(e, 'detail', '') or 'fields')) from e
         for k in ('label', 'note'):
@@ -638,7 +970,11 @@ def export(b, key, parking=False):
         if not _plate_ok(p8):
             raise _err('share_unsupported', 'plate')
     held = p8 not in PLACEHOLDERS                       # the record holds the car's plate: the plate_text word goes
-    dropped = {'trackerWords': 0, 'marker': 0, 'plateWords': 0, 'trackerRows': 0, 'cargoRows': 0}
+    dropped = {'trackerWords': 0, 'marker': 0, 'plateWords': 0, 'trackerRows': 0, 'cargoRows': 0, 'spec': 0}
+    spec = struct.unpack_from('<I', raw, 16)[0]         # SPEC: the model's police spec goes with the car
+    police = mh in g.POLICE_SPEC and spec == g.POLICE_SPEC[mh] & M32
+    if not police and m['name'] and spec != J(m['name'] + '_base_spec') & M32:
+        dropped['spec'] = 1                             # a spec that is neither: it goes in on the base spec, as before
     keep = []
     for w in words:
         if w in g.TRACKER_WORDS:
@@ -668,6 +1004,8 @@ def export(b, key, parking=False):
     cols = row['cols']
     car = {'model': _h(mh), 'preset': _h(cols[g.V_PRESET]), 'name': [_h(cols[g.V_B3]), _h(cols[g.V_A5])],
            'plate': p8, 'words': [_h(w) for w in keep], 'rows': out_rows}
+    if police:
+        car['spec'] = 'police'
     if any(x != '00000000' and int(x, 16) not in vn.BY_HASH for x in car['name']):
         car['name'] = ['00000000', '00000000']          # a name value the game's lists don't have: not shared
     car = check_car(car, 'share_unsupported')
@@ -681,6 +1019,8 @@ def export(b, key, parking=False):
 
 def _code_base(code):
     """'stock', 'donor', 'build' or None: what the words of a code are written against (for the page and the docs)."""
+    if code.upper().startswith(PREFIX2 + '-'):
+        return {BASE_NONE: None, BASE_STOCK: 'stock', BASE_DONOR: 'donor', BASE_BUILD: 'build'}[_decode2(code.split('-', 1)[1])[1]]
     raw = base64.urlsafe_b64decode(code.split('-', 1)[1] + '=' * (-len(code.split('-', 1)[1]) % 4))
     r = _Reader(raw[:-4])
     r.get(32)
@@ -698,16 +1038,18 @@ _BODY_OWNERS = None
 
 
 def _body_owners():
-    """{word: {model}} of the parts of every model's own body slots (garagemods.MODS, not SHARED_SLOTS)."""
+    """{word: {model}} of the parts of every model's own body slots (garagemods.MODS, not SHARED_SLOTS). Not the
+    upgrades' words (garage.UPGRADES: the same on every vehicle class), though 1.57.0's induction slot offers the turbo."""
     global _BODY_OWNERS
     if _BODY_OWNERS is None:
-        own = {}
+        own, every = {}, {u['word'] for u in g.UPGRADES.values()}
         for mh, slots in gm.MODS.items():
             for slot, (opts, stock, _) in slots.items():
                 if slot in SHARED_SLOTS:
                     continue
                 for w in gm.words(opts) + gm.words(stock):
-                    own.setdefault(w, set()).add(mh)
+                    if w not in every:
+                        own.setdefault(w, set()).add(mh)
         _BODY_OWNERS = own
     return _BODY_OWNERS
 
@@ -799,9 +1141,72 @@ def catalogue_check(car):
             raise _err('share_wrong_part', _h(sl))
     _rows_check(rows)
     preset = int(car['preset'], 16)
-    so = sd.RECIPES.get((mh, preset)) or gl.LOOKS.get((mh, preset))
+    # the build the preset names, for the page ("Configuration: ..."): a standout, a game configuration look (1.57.0:
+    # also garagevariants' looks, such as the Anime Akane a player's code holds) or a game standout. Display only.
+    so = standout.recipe(mh, preset)
     return {'model': car['model'], 'label': g.model_label(mh), 'class': m['class'], 'tag': m['tag'],
             'variant': so['name'] if so else None, 'edition': m['edition'] or None}
+
+
+_LIVERY_OWNERS = None
+
+
+def _livery_owners():
+    """{word: {model}}: every livery Wockstar knows (each model's Mod shop liveries and its police department
+    liveries, garagepolicekit) with the models it is their own on, and the shop's shared liveries (garagemods LOOSE)
+    with no model (any model with a livery slot takes them)."""
+    global _LIVERY_OWNERS
+    if _LIVERY_OWNERS is None:
+        import garagepolicekit as gpk
+        out = {w: set() for w in gm.words(gm.LOOSE.get('livery', ''))}
+        for mh, slots in gm.MODS.items():
+            if 'livery' in slots:
+                for w in gm.words(slots['livery'][0]) + gm.words(slots['livery'][1]):
+                    out.setdefault(w, set()).add(mh)
+        for mh, kit in gpk.MODELS.items():
+            for w, _ in kit['liveries']:
+                out.setdefault(w, set()).add(mh)
+        _LIVERY_OWNERS = out
+    return _LIVERY_OWNERS
+
+
+def _loose_liveries():
+    return frozenset(gm.words(gm.LOOSE.get('livery', '')))
+
+
+def _livery_name(w):
+    """A livery's name as the game has it: its Mod shop name, or the police departments it is the livery of."""
+    import garagepolicekit as gpk
+    if gm.NAME.get(w):
+        return gm.NAME[w]
+    for kit in gpk.MODELS.values():
+        for x, depts in kit['liveries']:
+            if x == w and depts:
+                return ', '.join(gpk.DEPARTMENTS[d] for d in depts)
+    return None
+
+
+def notes(car):
+    """What the import card says about a car before it goes in (LIVERIES AND THE POLICE SPEC in the module notes), from
+    the car alone: [{'kind': 'livery_other', 'word', 'name', 'from': [model labels]}] for a livery that is another
+    model's and none of this one's, and [{'kind': 'police_spec', 'tested', 'crash'}] for a car shared on its police spec."""
+    mh = int(car['model'], 16)
+    if mh not in g.MODELS:
+        return []
+    owners = _livery_owners()
+    out = []
+    loose = _loose_liveries() if 'livery' in gm.slots(mh) else frozenset()   # the shop's shared ones, on a car with the slot
+    for x in car['words']:
+        w = int(x, 16)
+        if w not in owners:
+            continue
+        own = mh in owners[w] or w in loose
+        if not own:
+            out.append({'kind': 'livery_other', 'word': x, 'name': _livery_name(w),
+                        'from': sorted(g.model_label(o) for o in owners[w] if o in g.MODELS)[:3]})
+    if car.get('spec') == 'police':
+        out.append({'kind': 'police_spec', 'tested': mh in g.POLICE_SPEC_PS5, 'crash': mh in g.CRASH_WARN_POLICE_SPEC})
+    return out
 
 
 def summary(car):
@@ -830,9 +1235,9 @@ def preview(b, car, target=None, plate=None, name=None):
     if isinstance(car, dict) and set(car) - FILE_CAR_KEYS:
         raise _err('share_bad_code', 'fields')
     sent = {k: car[k] for k in ('label', 'note') if isinstance(car, dict) and car.get(k)}   # a file's display fields
-    car = check_car({k: car[k] for k in CAR_KEYS if k in car} if isinstance(car, dict) else car)
+    car = check_car({k: car[k] for k in ALL_KEYS if k in car} if isinstance(car, dict) else car)
     out = {'car': car, 'summary': summary(car), 'check': None, 'refused': None, 'detail': None, 'trial': None,
-           'sent': sent, 'code': encode(car) if int(car['model'], 16) in g.MODELS else None,
+           'sent': sent, 'code': encode(car) if int(car['model'], 16) in g.MODELS else None, 'notes': notes(car),
            'experimental': True, 'tested': TESTED}
     try:
         out['check'] = catalogue_check(car)
@@ -885,7 +1290,10 @@ def prepare(entry):
         keep = car['plate'] in PLACEHOLDERS             # the code's plate_text word, if any, is its plate then
     if not keep and set(words) & g.gpl.PLATE_TEXT_WORDS:
         words = tuple(w for w in words if w not in g.gpl.PLATE_TEXT_WORDS)
-    build = {'kind': 'stock', 'model': mh, 'spec': J(m['name'] + '_base_spec') & M32 if m['name'] else 0,
+    spec = J(m['name'] + '_base_spec') & M32 if m['name'] else 0
+    if car.get('spec') == 'police':                     # SPEC: a car shared on its model's police spec goes in on it
+        spec = g.POLICE_SPEC[mh] & M32
+    build = {'kind': 'stock', 'model': mh, 'spec': spec,
              'config': 0, 'preset': int(car['preset'], 16), 'parts': words, 'source': 'shared',
              'words': len(words), 'bytes': 42 + 4 * len(words) + 12 + 8 + 12, 'upgrades': [],
              'note': 'shared car', 'keep_plate_words': keep}

@@ -134,6 +134,12 @@ STORY WEAPONS AS STANDOUTS (1.56.0, experimental; GitHub #194). Gil's Kalinga .5
   so the page can say the story gives it. Not tested on a PS5. A save from just before and just after the training
   would show whether the game writes anything else for it.
 
+ONE STANDOUT WEAPONS LIST (1.57.0, GitHub #271, LukaJanky). The Guns tab showed the same reward and ex-con weapons in
+  Standout weapons and in Legendary weapons, and 1.57.0's Character and edition weapons a third time. read()'s
+  standoutList lists each once with the ways it can be added (the PS5-tested legendary write first; the pickup only
+  where that write can't give it), and the characters' 'variants' leave them out. Only read changed: every way is a
+  choice apply() already took, so what is written is byte for byte what 1.56.0 wrote (tests/test_gunlists_271.py).
+
 GUNS WITH ONLY A FINISH (1.53.0; PS5 test of 6 Dec 2026 on the owner's "Garage and guns" save: the Kozlov KVGA-12 and
   the Hillinger Heathen added by Everything were not in the weapon wheel, which holds no stored gun; see WHERE ADDED
   GUNS GO). Seven More guns (Kozlov KVGA-12, Hillinger Heathen,
@@ -199,6 +205,7 @@ import itemnames
 import money
 import savedit
 import weaponawards
+import weapontypes
 
 FEATURE = 'guns'
 SEC = money.SEC_INV
@@ -245,7 +252,7 @@ ITEM_LIMIT, ITEM_RESERVE, ITEM_MAX, ITEM_HEADROOM = money.ITEM_LIMIT, money.ITEM
 def _item_check(who, n, add):
     """Refuses with item_limit (its detail saying who has how many) when adding `add` Items entries to n passes
     money.item_cap, with this module's ITEM_MAX and ITEM_HEADROOM."""
-    if money.item_over(n, add, ITEM_MAX, ITEM_HEADROOM):
+    if money.item_over(n, add, ITEM_MAX, ITEM_HEADROOM, who):
         raise fl.FeatureError('item_limit', money.item_detail(who, n, add, ITEM_MAX, ITEM_HEADROOM))
 _HEX = re.compile(r'(?:0x)?([0-9a-fA-F]{8})')
 _HIST = re.compile(r'0x[0-9a-f]{8}')
@@ -253,6 +260,12 @@ _HIST = re.compile(r'0x[0-9a-f]{8}')
 
 def _h(x):
     return J(x) if isinstance(x, str) else x
+
+
+def _type(h, gun=None):
+    """1.57.0: the weapon's type key (weapontypes.TYPES: 'revolver', 'smg', ...), or a kit's by its gun; None when not
+    known. For the page's type tags and search only."""
+    return weapontypes.type_of(_h(h), [_h(gun)] if gun is not None else ())
 
 
 def rows_of(spec):
@@ -531,7 +544,7 @@ def _finish_only(view):
             continue
         label, kind = _label(spec)
         old = gamekits.FINISH_ONLY_BEFORE.get(r['item'])
-        out.append({'id': fl.hexid(r['item']), 'label': label, 'kind': kind, 'name': spec,
+        out.append({'id': fl.hexid(r['item']), 'label': label, 'kind': kind, 'name': spec, 'type': _type(r['item']),
                     'finish': fl.hexid(old) if old in kits else None})
     out.sort(key=lambda x: (x['label'].lower(), x['id']))
     return out
@@ -543,7 +556,7 @@ def _legendary_entry(k, state, who):
     glabel = _label_hash(e['gun'])[0]
     extra = rows_of(_gun_spec_for(e['gun'], who)[0]) if state == 'with_gun' else 0
     return {'id': fl.hexid(k), 'label': e['label'], 'gun': fl.hexid(e['gun']), 'gunLabel': glabel, 'name': spec,
-            'kind': glabel, 'edition': e['edition'], 'gameWritten': e['game'], 'seen': e['seen'],
+            'type': _type(k, e['gun']), 'words': weapontypes.words(k), 'kind': glabel, 'edition': e['edition'], 'gameWritten': e['game'], 'seen': e['seen'],
             'withGun': state == 'with_gun', 'rows': 1 + extra, 'experimental': k not in PS5_TESTED, 'ps5Tested': k in PS5_TESTED}
 
 
@@ -675,7 +688,7 @@ def read(b):
     for who, name, nth in CHARACTERS:
         c = {'key': who, 'name': name, 'problem': problems.get(who), 'offered': [], 'owned': [], 'left': [],
              'experimental': [], 'experimentalOwned': [], 'experimentalLeft': [], 'copyable': [], 'legendary': [], 'legendaryOwned': [],
-             'finishOnly': [],
+             'finishOnly': [], 'variants': [], 'variantsOwned': None,
              'items': None, 'itemsFree': None}
         if who not in views:
             chars.append(c)
@@ -690,14 +703,14 @@ def read(b):
                          'rowsWithNamed': len(full['rows'])}
         for spec in OFFERED[who]:
             label, kind = _label(spec)
-            entry = {'id': fl.hexid(J(spec)), 'name': spec, 'label': label, 'kind': kind, 'rows': rows_of(spec),
+            entry = {'id': fl.hexid(J(spec)), 'name': spec, 'label': label, 'kind': kind, 'type': _type(spec), 'rows': rows_of(spec),
                      'thrown': spec in gundata.THROWN, 'ammo': gundata.THROWN.get(spec, (None, None))[1],
                      'discovered': None if found is None else J(spec) in found, **_arrival(spec)}
             state = _state(spec, view)
             c['offered' if state == 'can_add' else 'owned' if state == 'owned' else 'left'].append(entry)
         for spec in EXPERIMENTAL[who]:
             label, kind = _label(spec)
-            entry = {'id': fl.hexid(J(spec)), 'name': spec, 'label': label, 'kind': kind, 'rows': rows_of(spec),
+            entry = {'id': fl.hexid(J(spec)), 'name': spec, 'label': label, 'kind': kind, 'type': _type(spec), 'rows': rows_of(spec),
                      'thrown': spec in gundata.THROWN, 'ammo': gundata.THROWN.get(spec, (None, None))[1],
                      'discovered': None if found is None else J(spec) in found, 'experimental': True, **_arrival(spec)}
             state = _state(spec, view)
@@ -715,7 +728,7 @@ def read(b):
                 if _plan_state(wp, view) != 'can_add':
                     continue
                 copy_list.append({
-                    'id': fl.hexid(h), 'name': wp['name'], 'label': wp['label'], 'kind': wp['kind'],
+                    'id': fl.hexid(h), 'name': wp['name'], 'label': wp['label'], 'kind': wp['kind'], 'type': _type(h),
                     'rows': wp['rows'], 'parts': wp['parts'], 'thrown': wp['thrown'],
                     'ammo': wp['ammo'][1] if wp['thrown'] else None,
                     'from': other, 'fromName': NAME[other],
@@ -723,16 +736,92 @@ def read(b):
                     'arrives': 'wheel' if wp['thrown'] else ADDED_TO, 'new': False})
             copy_list.sort(key=lambda x: (x['label'].lower(), x['id']))
             c['copyable'] = copy_list
+        try:                                                        # 1.57.0: the weapon variants (items.variant_offers)
+            import items
+            c['variants'], c['variantsOwned'] = items.variant_offers(invs[nth], who)
+            # 1.57.0 (GitHub #271): the reward, ex-con and story weapons are in the one Standout weapons list
+            # (standoutList), so each weapon is offered once on the Guns tab; Weapon parts still has them all
+            c['variants'] = [v for v in c['variants'] if int(v['id'], 16) not in STANDOUT_KITS]
+        except fl.FeatureError:
+            c['variants'], c['variantsOwned'] = [], None
         chars.append(c)
+    so = _standout_read(b, views, invs)
     cands = _weapon_candidates()
     disc = None if found is None else {'missing': sum(1 for h, g in cands.items() if g == 'seen' and h not in found),
                                        'missingNamedFinishes': sum(1 for h, g in cands.items() if g == 'named-finish' and h not in found)}
     return {'feature': FEATURE, 'characters': chars, 'discover': disc, 'itemLimit': ITEM_LIMIT, 'itemReserve': ITEM_RESERVE, 'itemMax': ITEM_MAX,
             'itemSeen': money.ITEM_SEEN, 'itemHeadroom': ITEM_HEADROOM,
-            'notOffered': {who: [dict(zip(('label', 'kind'), _label(sp)), id=fl.hexid(J(sp))) for sp in gundata.NOT_OFFERED[who]]
+            'notOffered': {who: [dict(zip(('label', 'kind'), _label(sp)), id=fl.hexid(J(sp)), name=sp, type=_type(sp)) for sp in gundata.NOT_OFFERED[who]]
                            for who, _, _ in CHARACTERS},
             'legendaryWorking': LEGENDARY_WORKING, 'addWorking': ADD_WORKING, 'addedTo': ADDED_TO, 'risk': 'experimental',
-            'standout': _standout_read(b, views, invs)}
+            'standout': so, 'standoutList': _standout_list(views, chars, so)}
+
+
+# ---------------------------------------------------------------- one Standout weapons list (1.57.0, GitHub #271)
+STANDOUT_WAYS = ('both', 'lucia', 'jason', 'pickup')
+STANDOUT_KITS = frozenset(STANDOUT) | frozenset(LEGENDARY)      # every weapon of the one list
+
+
+def _held_kits(view):
+    """Every kit under any of a character's weapons (a found reward or ex-con weapon is one, wherever its gun is)."""
+    guids = {r['guid'] for r in view['rows'] if r['list'] == 3}
+    return {r['item'] for r in view['rows'] if r['parent_guid'] in guids}
+
+
+def _standout_list(views, chars, so):
+    """read()'s 'standoutList' (1.57.0, GitHub #271, LukaJanky): the Guns tab showed the same reward and ex-con weapons
+    twice, as Standout weapons (STANDOUT WEAPONS) and Legendary weapons (LEGENDARY WEAPONS EQUIPPED), added two ways.
+    This is one list of them, each weapon once, with the ways it can be added in this save. It is only read: every way
+    is a choice apply() already took in 1.56.0, so a way writes exactly the bytes that choice wrote.
+      'both', 'lucia', 'jason': legendary {who: [kit]} for those characters, the PS5-tested write (vyriith: in use on
+        that gun, the gun brought along when the character has none). Preferred, so a tick picks it first.
+      'pickup': standout [kit], as the game's pickup writes it (STANDOUT WEAPONS, an Xbox save, not tested on a PS5).
+        Offered only where the legendary write can't give the weapon to everyone without it: Gil's Kalinga .50 and the
+        Soldier's Combat Knife, which aren't in LEGENDARY, or a character the legendary write can't take it.
+    {'weapons': [{id, label, gun, gunLabel, ..., 'ways', 'way' (the first way), 'rows' {way: inventory rows}}],
+     'left': [the weapons no way can add yet, with 'state' needs_gun or layout], 'owned': how many both characters have,
+     'other': how many no way can add for another reason (the pickup way needs what the save doesn't say)}."""
+    out = {'weapons': [], 'left': [], 'owned': 0, 'other': 0}
+    ok = [w for w in NTH if w in views]
+    if not ok:
+        return out
+    held = {w: _held_kits(views[w]) for w in ok}
+    by = {c['key']: c for c in chars if c['key'] in views}
+    leg = {w: {e['id']: e for e in by[w].get('legendary') or ()} for w in ok}
+    pick = {} if so.get('problem') else {e['id']: e for e in so.get('weapons') or ()}
+    for k in sorted(STANDOUT_KITS):
+        kid = fl.hexid(k)
+        lacking = [w for w in ok if k not in held[w]]
+        if not lacking:
+            out['owned'] += 1
+            continue
+        ways = ['both'] if len(lacking) == 2 and all(kid in leg[w] for w in lacking) else []
+        ways += [w for w in lacking if kid in leg[w]]
+        p = pick.get(kid)
+        if p and p['state'] == 'ready' and p['rows'] and not all(kid in leg[w] for w in lacking):
+            ways.append('pickup')
+        gun = STANDOUT[k][1] if k in STANDOUT else LEGENDARY[k]['gun']
+        e = LEGENDARY.get(k) or {}
+        glabel = _label_hash(gun)[0] or _catalog_label(gun)
+        rows = {w: leg[w][kid]['rows'] for w in lacking if kid in leg[w]}
+        if 'both' in ways:
+            rows['both'] = rows['lucia'] + rows['jason']
+        if 'pickup' in ways:
+            rows['pickup'] = p['rows']
+        row = {'id': kid, 'label': _standout_label(k), 'gun': fl.hexid(gun), 'gunLabel': glabel, 'name': _ITEMS_BY_HASH.get(gun),
+               'type': _type(k, gun), 'words': weapontypes.words(k), 'story': k in STORY_STANDOUT, 'edition': bool(e.get('edition')),
+               'gameWritten': e.get('game') if e else None, 'ps5Tested': k in PS5_TESTED,
+               'withGun': [w for w in lacking if leg[w].get(kid, {}).get('withGun')], 'has': [w for w in ok if k in held[w]],
+               'ways': ways, 'way': ways[0] if ways else None, 'rows': rows}
+        if ways:
+            out['weapons'].append(row)
+        elif p and p['state'] in ('needs_gun', 'layout'):
+            out['left'].append(dict(row, state=p['state'], needs=p['needs']))
+        else:
+            out['other'] += 1
+    out['weapons'].sort(key=lambda x: (x['label'].lower(), x['id']))
+    out['left'].sort(key=lambda x: (x['label'].lower(), x['id']))
+    return out
 
 
 # ---------------------------------------------------------------- standout weapons (1.53.1): written the way a pickup is
@@ -832,7 +921,8 @@ def _standout_read(b, views, invs):
         award, gun, _ = STANDOUT[k]
         glabel = _label_hash(gun)[0] or _catalog_label(gun)
         out['weapons'].append({'id': fl.hexid(k), 'label': _standout_label(k), 'gun': fl.hexid(gun), 'gunLabel': glabel,
-                               'name': _ITEMS_BY_HASH.get(gun), 'award': fl.hexid(award), 'state': st, 'ps5Tested': k in PS5_TESTED,
+                               'name': _ITEMS_BY_HASH.get(gun), 'type': _type(k, gun), 'words': weapontypes.words(k),
+                               'award': fl.hexid(award), 'state': st, 'ps5Tested': k in PS5_TESTED,
                                'story': k in STORY_STANDOUT,
                                'needs': [NAME[w] for w, s in sides.items() if not s['have'] and s['gun'] is None],
                                'rows': sum(1 for s in sides.values() if not s['have'])})
@@ -977,7 +1067,8 @@ def _legendary(b, picks):
         return b, [], {}
     t2, unequipped = _write_kits(t, invs, views, plans)
     s.set_text(SEC, t2)
-    log = [{'what': 'guns', 'label': 'Legendary weapons added (%s)' % NAME[who], 'from': '', 'to': len(p['rows']),
+    # 1.57.0 (GitHub #271): one Standout weapons list on the Guns tab, so the log says standout too
+    log = [{'what': 'guns', 'label': 'Standout weapons added (%s)' % NAME[who], 'from': '', 'to': len(p['rows']),
             'character': who, 'legendary': len(p['rows']), 'awards': len(p['awards']), 'equipped': True,
             'names': [LEGENDARY[r[1]]['label'] for r in p['rows']],
             'rows': len(p['rows']), 'items': [len(views[who]['items']), len(views[who]['items']) + len(p['rows'])]}

@@ -43,6 +43,19 @@ COSTUME LOOKS (1.54.0, group 'costume', experimental, not tested on a PS5)
   saw one come off even from a car trunk, docs/outfit-notes.md), and it gets no trunk tip for it (outfits.TRUNK_COSTUME).
   The page lists them under their own heading, Costume looks. Lucia has fewer pieces to try on than Jason (no mascot
   suit or animal head has an item for her body), so her animal looks are built on her own Peewees x Mr Enigma Onesie.
+  1.57.0: "Security guard" for each (Discord feature requests: the private security outfit), the guards' uniform
+  polo, cargo trousers and cap (tryonpieces.py SECURITY GUARD UNIFORM) with a duty belt (Jason's own Police duty belt,
+  as his Police outfit wears it; Lucia's model of it, to try on) and the shop's tactical boots (no other character's
+  shoes: the game dropped them from Lucia, GitHub #263).
+
+ORANGE MASCOT (1.57.0, GitHub #297, xlukesmashx-dot on an Xbox)
+  The Costume look "Orange mascot" was the orange animal suit 408405aa, colour 7 paws 31e1a092 and tail 7fe398da, the
+  Mascot's shoes and the orange head c69879c5. Worn on an Xbox, the suit never showed on Jason, head on or off; with the
+  head on the tail showed black, with the head off the paws and tail were gone too. Only the orange head showed. The
+  suit and the tail are now refused (tryonpieces NOT SHOWN ON XBOX, outfiteditor 'not_shown'), and the look, now "Mascot
+  with the orange head", is Jason's own Mascot outfit (outfitdata j-9dc7a0b3: suit 6df7e091, paws ecd49679, shoes
+  37d14207, tail 918a3c27, as the game wears them) with the orange head, another colour of the outfit's own head model
+  (its garment family). The same shape as the Eagle mascot. This mix is not tested on a console (combo 'orange_head').
 
 IDEAS NOT USED
   Two pieces at one wardrobe slot (a second pair of trousers, a mask over a ski mask): 'slot_clash', which hid a whole
@@ -85,13 +98,19 @@ COMBOS = {
                'note': 'Pieces only other characters wear in the game, tried on. The game may drop them or hide the outfit.'},
     'mascot_head': {'evidence': 'ps5', 'blocked': True,
                     'note': 'A mascot head came off for a player even when the outfit was worn from a car trunk.'},
+    # 1.57.0 (GitHub #297): the rebuilt orange look (ORANGE MASCOT in the module docstring)
+    'orange_head': {'evidence': 'untested', 'blocked': True,
+                    'note': 'Jason’s Mascot outfit with the orange head. The head showed on an Xbox; this mix is not tested yet.'},
 }
 
 
 def _whole(oid, *extra):
-    """A game outfit's kits (outfitdata, by id) and extra [garment, state] pairs after them."""
+    """A game outfit's kits (outfitdata, by id) and extra [garment, state] pairs after them. 1.57.0: without its pieces
+    only an owner can wear (outfits.OWNED_ONLY: Lucia's Body Armor vest in The Cartel Heist and Bird in the Hand), which
+    hid the outfit for a player who hadn't bought armour; the Outfit editor counts the rest as the whole game outfit."""
     o = next(x for x in D.OUTFITS if x['id'] == oid)
-    return [list(k) for k in o['kits']] + [list(k) for k in extra]
+    drop = O.OWNED_ONLY.get(oid, ())
+    return [list(k) for k in o['kits'] if k[0] not in drop] + [list(k) for k in extra]
 
 
 # Each look: id, who, title (the page's words, translated), kits, combos (COMBOS keys), base (the game outfit it is
@@ -223,12 +242,14 @@ _TRY = {'combos': ['try_on'], 'allowUnwritten': True, 'base': None, 'group': 'co
 _MASCOT = {'combos': ['try_on', 'mascot_head'], 'allowUnwritten': True, 'base': None, 'group': 'costume'}
 COSTUME_LOOKS = [
     # ---- Jason: furry, mascot and animal
-    dict(_MASCOT, id='j-co-mascot-orange', who='jason', title='Orange mascot',
-         kits=[['408405aa', BASE],                                      # Animal suit, orange (try on)
-               ['31e1a092', BASE],                                      # Novelty gloves, colour 7 (try on)
-               ['37d14207', LACED],                                     # Novelty shoes, colour 7 (costume, the Mascot's)
-               ['7fe398da', BASE],                                      # Tail, colour 7 (try on)
-               ['c69879c5', BASE]]),                                    # Mascot head, orange (try on)
+    # 1.57.0 (GitHub #297, ORANGE MASCOT above): the Mascot outfit with the orange head, not the orange suit and tail
+    dict(_MASCOT, id='j-co-mascot-orange', who='jason', title='Mascot with the orange head',
+         combos=['try_on', 'mascot_head', 'orange_head'],
+         kits=[['6df7e091', BASE],                                      # the Mascot's animal suit (costume)
+               ['ecd49679', BASE],                                      # the Mascot's gloves (costume)
+               ['37d14207', LACED],                                     # the Mascot's shoes (costume)
+               ['918a3c27', BASE],                                      # the Mascot's tail (costume)
+               ['c69879c5', BASE]]),                                    # Mascot head, orange (try on): showed on an Xbox
     dict(_MASCOT, id='j-co-mascot-cat', who='jason', title='Pink cat mascot',
          kits=[['6515cecd', BASE],                                      # Animal suit, pink (try on)
                ['23a0040f', BASE],                                      # Novelty gloves, colour 6 (try on)
@@ -318,6 +339,19 @@ COSTUME_LOOKS = [
                ['375af2f1', BASE],                                      # scrubs trousers (costume, Jumpsuit)
                ['760b7e9d', BASE],                                      # Shoe covers, blue (try on)
                ['4746ac23', BASE]]),                                    # Surgical Mask (Light Blue)
+    # ---- 1.57.0: the security guard uniform (tryonpieces.py SECURITY GUARD UNIFORM), for both
+    dict(_TRY, id='j-co-security', who='jason', title='Security guard',
+         kits=[['18c35e07', BASE],                                      # Security guard polo shirt, navy (try on)
+               ['230f4b5f', BASE],                                      # Security guard cargo trousers, brown (try on)
+               ['7660646d', BASE],                                      # Security guard cap, black (try on)
+               ['03b49e0f', 'f4fa40f6'],                                # Police duty belt, as his Police outfit wears it
+               ['c906e1c8', BASE]]),                                    # Lightweight Tactical Boots
+    dict(_TRY, id='l-co-security', who='lucia', title='Security guard',
+         kits=[['65601d69', BASE],                                      # Security guard polo shirt, navy (try on)
+               ['6e46059e', BASE],                                      # Security guard cargo trousers, brown (try on)
+               ['8820ed70', BASE],                                      # Security guard cap, navy (try on)
+               ['1cd3b40f', BASE],                                      # Duty belt, black (try on)
+               ['f4f941c2', LACED]]),                                   # Lightweight Tactical Boots (Black), the guards' model
 ]
 LOOKS += COSTUME_LOOKS
 

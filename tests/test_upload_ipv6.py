@@ -276,7 +276,7 @@ class LocalIPv6Tests(unittest.TestCase):
         self.assertIn('Wockstar sent every file', text)
         self.assertNotIn('—', text)
         files = sorted((repo / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 12)
+        self.assertEqual(len(files), 13)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))
             self.assertTrue(d.get(text), f.name)
@@ -356,6 +356,7 @@ class IPv4SendBackTests(unittest.TestCase):
         dt_source.POWER_REQUESTS.clear()
         dt_source.DATA_SEEN.clear()
         dt_source.DATA_REACHED.update(ipv6=None, answered=None, connections=0)
+        dt_source.V4_FALLBACK.update(on=False, since=None, address=None)
 
     @staticmethod
     def power_request(extended=True):
@@ -469,6 +470,7 @@ class ShouldAdvertiseGlobalTests(unittest.TestCase):
         dt_source.POWER_REQUESTS.clear()
         dt_source.DATA_SEEN.clear()
         dt_source.DATA_REACHED.update(ipv6=None, answered=None, connections=0)
+        dt_source.V4_FALLBACK.update(on=False, since=None, address=None)
         for k in ('DT_ADVERTISE', 'DT_NO_AUTO_GLOBAL'):
             os.environ.pop(k, None)
 

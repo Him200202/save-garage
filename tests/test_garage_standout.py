@@ -41,8 +41,8 @@ class Standout(unittest.TestCase):
     def test_all_recipes_round_trip(self):
         # and the game configuration looks (1.52.0), the game's standouts (1.54.0, test_garage_game_variants.py), the
         # aircraft standouts and the mission looks (1.55.0, test_garage_standouts_155.py)
-        self.assertEqual(len([r for r in self.garage['standouts'] if not (r['look'] or r['game'] or r['called'] or r['mission'])]), 54)
-        self.assertEqual(len(standout.RECIPES), 54)
+        self.assertEqual(len([r for r in self.garage['standouts'] if not (r['look'] or r['game'] or r['called'] or r['mission'])]), 55)
+        self.assertEqual(len(standout.RECIPES), 55)
         self.assertTrue(all('status' not in row for row in self.garage['standouts']))
         for (model, preset), recipe in standout.RECIPES.items():
             with self.subTest(vehicle=recipe['name']):
@@ -56,8 +56,11 @@ class Standout(unittest.TestCase):
                 self.assertEqual(car['cols'][g.V_BITS], g.PARKED_BITS)
                 children = tuple((r['item'], r['slot'], r['eq']) for r in view['kids'].get(car['guid'], ()))
                 expected = recipe['children']
+                # the model's trunk when the recipe has none (#136; 1.57.0 for every model with a known size)
+                if not any(slot == g.S_TRUNK for _i, slot, _e in expected) and g.MODELS[model]['trunk']:
+                    expected += ((g.TRUNK_ITEM[g.MODELS[model]['trunk']], g.S_TRUNK, False),)
                 if recipe['name'] in ('Gunrunner Kamacho', 'Black Moth Kamacho', 'Truth & Justice Caracara'):
-                    expected += ((g.TRUNK_ITEM[6], g.S_TRUNK, False),)
+                    self.assertEqual(expected[-1], (g.TRUNK_ITEM[6], g.S_TRUNK, False))
                 self.assertEqual(children, expected)
                 record, = fl.payload(save.text(g.SEC_VEH), g.SEC_VEH)[g.K_RECORDS]
                 key = car['cols'][g.V_KEY] & g.M32
@@ -203,7 +206,17 @@ class Standout(unittest.TestCase):
         self.assertLessEqual(files, names)                            # no capture without a recipe
         self.assertEqual(len(files), 53)                              # the Firebug Dominator has none yet
         rows = {(r['model'], r['preset']): r['image'] for r in self.garage['standouts']}
-        self.assertEqual(sum(1 for x in rows.values() if x), 53)
+        # 53 captures on disk, less the two wrong-facing ones that are not offered (GitHub #228)
+        self.assertEqual(sum(1 for x in rows.values() if x), 53 - len(standout.WRONG_FACING_CAPTURES))
+
+    def test_wrong_facing_captures_fall_back_to_the_render(self):
+        # The two captures shot from the car's right (GitHub #228): their files are on disk, but picture() returns None
+        # so the Garage shows the correctly oriented carpics render instead of the mirrored photo.
+        art = ROOT / 'ui' / 'art' / 'standouts'
+        for model, preset in standout.WRONG_FACING_CAPTURES:
+            self.assertIn((model, preset), standout.RECIPES)
+            self.assertTrue((art / ('%08x-%08x.webp' % (model, preset))).is_file())
+            self.assertIsNone(standout.picture(model, preset))
 
 
     def test_page_text_in_every_language(self):
@@ -237,7 +250,7 @@ class Standout(unittest.TestCase):
             self.assertIn(s.split('{')[0], app)
             self.assertNotIn('—', s)
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 12)
+        self.assertEqual(len(files), 13)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))
             for s in en:

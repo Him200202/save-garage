@@ -1,6 +1,6 @@
-# Starts native_storage_broker.ps1 inside the Xbox app's package, as the current user (never elevated). Wockstar
-# passes two paths in its own data folder and a random pipe name; none may hold a quote, so the argument string below
-# cannot be broken out of.
+# Starts native_storage_broker.ps1 inside the Xbox app's package, as the current user (it never asks for elevation).
+# Wockstar passes two paths in its own data folder and a random pipe name; none may hold a quote, so the argument
+# string below cannot be broken out of.
 param([Parameter(Mandatory=$true)][ValidatePattern('^[^"\r\n]+$')][string]$Metadata,
       [Parameter(Mandatory=$true)][ValidatePattern('^[^"\r\n]+$')][string]$Output,
       [Parameter(Mandatory=$true)][ValidatePattern('^XboxSaveTransfer-[0-9a-f]{32}$')][string]$PipeName)

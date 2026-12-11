@@ -1,13 +1,14 @@
 """1.53.0: a task-first Edit step. The Edit home lists tasks (and More tools) that together reach every section, a save
 header names the save, a section has a sticky bar with every section as a chip, Find a feature lists every section,
 sub-tab and Help answer, Fix a problem opens tools by the problem, experimental switches look one way, and every new
-text is in all 12 languages. Static checks on ui/app.js, ui/index.html, ui/styles.css and ui/i18n; no browser."""
+text is in all 13 languages. Static checks on ui/app.js, ui/index.html, ui/styles.css and ui/i18n; no browser."""
 import json
 from pathlib import Path
 import re
 import subprocess
 import shutil
 import unittest
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / 'ui' / 'app.js').read_text('utf-8')
@@ -83,7 +84,7 @@ class TaskFirstEdit(unittest.TestCase):
         self.assertIn('<ol class="how next">', guide)
 
     def test_every_new_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 12)
+        self.assertEqual(len(LANGS), 13)
         for text in NEW:
             self.assertNotIn('—', text)
             for code, d in LANGS.items():
@@ -98,9 +99,9 @@ class TaskFirstEdit(unittest.TestCase):
         script = "const T = s => s; const HELP = [['connect', 'Connecting and pairing', 'console', 0, [['not-listed', 'The PS5 doesn’t list Wockstar Pairing', '']]]];\n" + src + """
 const top = q => findResults(q).slice(0, 3).map(e => e.t);
 console.log(JSON.stringify({rel: top('relationship'), glow: top('underglow'), vic: top('victory'), fw: top('firewall'), none: findResults('zzqx').length, start: findResults('').length}));"""
-        out = json.loads(subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True).stdout)
+        out = json.loads(nodescript.run(['node', '-e', script], capture_output=True, text=True, check=True).stdout)
         self.assertIn('Relationship', out['rel'])
-        self.assertIn('Mod shop', out['glow'])
+        self.assertIn('Car Editor Studio', out['glow'])   # 1.57.0: the Mod shop is the Car Editor Studio
         self.assertIn('Open a save on this computer', out['vic'])
         self.assertIn('Allow Wockstar through Windows Firewall', out['fw'])
         self.assertEqual(out['none'], 0)

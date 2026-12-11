@@ -10,8 +10,8 @@ saves.
 
 STYLES (1022): every kit the game's wardrobe text table names 'Hair ...' (161), and the names
 groom_s01_<hair model>[_<fringe>]_<000-002> (joaat) made from the hair models GTA VI Explorer lists (909; the scheme
-the barber's own styles follow, e.g. ae3555cf = groom_s01_hairbob_fr1_006_wavy_l06_000), plus the story styles Save
-Garage has described (garmentnames.py 'Hair: ...', 14). Built from names, so a kit here is a hair style by its name.
+the barber's own styles follow, e.g. ae3555cf = groom_s01_hairbob_fr1_006_wavy_l06_000), plus the story styles Wockstar
+has described (garmentnames.py 'Hair: ...', 14). Built from names, so a kit here is a hair style by its name.
 COLOURS (1372): every kit the game's wardrobe text table names after a hair-colour shade with one 3-digit number
 ('Brown Light 000', 'Blonde Balayage 001', 'Lilac 000'; the families Black, Blonde, Blue, Brown, Green, Lilac,
 Magenta, Orange, Pastel, Pink, Platinum, Red, Rose, Yellow). Beard and brow colours share those labels; Jason has

@@ -213,8 +213,10 @@ class Page(unittest.TestCase):
         self.assertIn("const MASK_TIP = '%s';" % TIP, APP)
         self.assertNotIn('—', TIP)
         self.assertIn("const oeMasks = file => new Set(OE.data[file]?.maskPieces || []);", APP)
-        self.assertIn('${maskHit ? maskTipNote() : trunkHit ?', APP)                      # above the pieces
-        self.assertIn("top: oeHasMask(s.file, cur.kits) ? maskTipNote() : ''", APP)       # What X has on
+        self.assertIn('${maskHit ? maskTipNote() : kitHit ?', APP)                        # above the pieces (1.57.0: the try-on
+        self.assertIn('esc(KIT_TIP)}</p></div></div>` : trunkHit ?', APP)                # kits' own tip comes before the general one)
+        # What X has on (1.57.0, vickiboots: the top is a template now, as the Vicki's boots note (#263) can follow it)
+        self.assertIn("top: `${oeHasMask(s.file, cur.kits) ? maskTipNote() : ''}", APP)
         self.assertIn('<p class="w3e-save-trunk">${ic(\'car\')}<span>${esc(MASK_TIP)}</span></p>', APP)   # the Save box
         self.assertIn('const trunk = oeDraftMask(s.file) ?', APP)                          # the bar at the bottom
         self.assertIn("const maskOn = a === 'w3d-wear' && oeMasks(s.file).has(b.dataset.id) ? T(MASK_TIP) : '';", APP)
@@ -228,7 +230,7 @@ class Page(unittest.TestCase):
         self.assertLess(acc.index("'masks'"), acc.index("'neck'"))                        # a neck gaiter is a mask
 
     def test_new_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 12)
+        self.assertEqual(len(LANGS), 13)
         for lang, d in LANGS.items():
             with self.subTest(lang):
                 for k in (TIP, HEAD):

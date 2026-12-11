@@ -1,6 +1,6 @@
 """outfits, 1.50.0: a saved-outfit record the game emptied itself (its garments dropped at a load, its name kept) is a
-leftover, and counts as an empty slot. A user's save had 20 of them across both characters and one real outfit, so Save
-Garage said the outfits were full (Jason 'over', no room for Lucia) while the game listed that one outfit. A naked
+leftover, and counts as an empty slot. A user's save had 20 of them across both characters and one real outfit, so Wockstar
+said the outfits were full (Jason 'over', no room for Lucia) while the game listed that one outfit. A naked
 outfit the player saved, named "Outfit", still counts as in use. On test_outfits' small synthetic save (no real save)."""
 import pathlib
 import sys

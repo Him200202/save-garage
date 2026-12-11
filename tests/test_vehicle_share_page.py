@@ -1,4 +1,4 @@
-"""The Share & import tab's "Where it goes" (ui/app.js, run here under Node), and its strings in the twelve languages.
+"""The Share & import tab's "Where it goes" (ui/app.js, run here under Node), and its strings in the thirteen languages.
 
 On a PS5 (6 Dec 2026) no car added to a parking spot showed in the phone's vehicle app, while the two shared cars put
 in garage spots did. So a shared car read from a code or file goes to the first free garage spot, in the order Add a
@@ -12,10 +12,11 @@ import re
 import shutil
 import subprocess
 import unittest
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UI = ROOT / 'ui' / 'app.js'
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr')
 
 NODE = r"""
 const fs = require('fs');
@@ -67,7 +68,7 @@ console.log(JSON.stringify(out));
 class Target(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.out = json.loads(subprocess.run(['node', '-e', NODE, str(UI)], capture_output=True, text=True, check=True).stdout)
+        cls.out = json.loads(nodescript.run(['node', '-e', NODE, str(UI)], capture_output=True, text=True, check=True).stdout)
 
     def ids(self, name, part):
         return [o['id'] for o in self.out[name]['t'][part]]
@@ -145,7 +146,7 @@ class Languages(unittest.TestCase):
             'Code copied ({0} characters). Paste it in a chat, or in Import a shared car.',
             'A shared car’s file is too big (more than {0} cars, or over {1} MB).']
 
-    def test_twelve_languages(self):
+    def test_thirteen_languages(self):
         for lang in LANGS:
             d = json.loads((ROOT / 'ui' / 'i18n' / ('%s.json' % lang)).read_text(encoding='utf-8'))
             for k in self.KEYS:
@@ -168,6 +169,44 @@ class Languages(unittest.TestCase):
             d = json.loads((ROOT / 'ui' / 'i18n' / ('%s.json' % lang)).read_text(encoding='utf-8'))
             for t in texts:
                 self.assertTrue(t in d or template(t) in d, (lang, t))
+
+
+class LeadSteps(unittest.TestCase):
+    """GitHub #221: the Share & import tab would not open. panelGarage runs `const [leadT, leadSteps] = GA3_LEAD[sub]`
+    for the chosen sub-tab, and GA3_LEAD had no 'share' key, so opening the tab destructured undefined and threw,
+    taking the whole Garage render down. Every sub-tab panelGarage accepts must have a GA3_LEAD entry."""
+    @classmethod
+    def setUpClass(cls):
+        cls.js = UI.read_text(encoding='utf-8')
+
+    def subs(self):
+        # the whitelist panelGarage validates S.ga.sub against before rendering
+        m = re.search(r'\.includes\(S\.ga\.sub\)', self.js)
+        arr = self.js[self.js.rindex('[', 0, m.start()):m.start()]
+        return re.findall(r"'([^']+)'", arr)
+
+    def lead_keys(self):
+        block = self.js[self.js.index('const GA3_LEAD = {'):]
+        block = block[:block.index('\n  };')]
+        return re.findall(r'^\s{4}([\w-]+):', block, re.M)
+
+    def test_share_has_a_lead(self):
+        self.assertIn('share', self.lead_keys())
+
+    def test_every_sub_tab_has_a_lead(self):
+        subs = self.subs()
+        self.assertIn('share', subs)
+        keys = set(self.lead_keys())
+        for sub in subs:
+            self.assertIn(sub, keys, sub)
+
+    def test_share_lead_strings_are_translated(self):
+        for s in ('Import a car someone shared, or share one of your own.',
+                  'Paste a code or open a vehicle file', 'Pick where it goes'):
+            for lang in LANGS:
+                d = json.loads((ROOT / 'ui' / 'i18n' / ('%s.json' % lang)).read_text(encoding='utf-8'))
+                self.assertIn(s, d, (lang, s))
+                self.assertTrue(d[s] and '—' not in d[s], (lang, s))
 
 
 if __name__ == '__main__':

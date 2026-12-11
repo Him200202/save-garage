@@ -61,9 +61,14 @@ THE SAVE SHAPES (1.51.0, presidentsdaughter: "Lucia's hair in this save doesn't 
   * a look whose hair kit isn't at BASE (a story look worn a special way) gets the new style with its StateName kept,
     and its colour is left as the game wrote it; read() lists it under 'otherState' (not tested on a PS5 yet);
   * a look that can't be read safely (record_layout: not an object with a key and a list of kits; kit_layout: a hair
-    kit that can't be read in the game's form; two_styles, two_colours: two of a kind in one look, so which one the game
-    wears isn't known) is skipped and left byte for byte as it was; the other looks are changed. read() lists each
-    under 'skipped' with its record and reason, and the page shows them under Show details;
+    kit that can't be read in the game's form; two_styles: two hairstyles in one look, so which one the game wears isn't
+    known) is skipped and left byte for byte as it was; the other looks are changed. read() lists each under 'skipped'
+    with its record and reason, and the page shows them under Show details;
+  * (1.58.0) a look with one hairstyle and two hair colours (My Mods' Character glitches adds a kit beside the one a
+    look has; no game-written save holds two) gets the new style, and its colours are left as they are, whichever
+    colour was asked for (which one the game wears isn't known): read() lists it under 'twoColours' with its colour
+    kits, and the page shows it under Show details. Until 1.58.0 such a look was skipped (two_colours), so a save with
+    every look like that couldn't have its hair changed. The Barber's hair colour (barber.py) leaves one colour;
   * a kit written with other members or another member order is read when its KitName and StateName are each there
     once in the game's form (the 8 digits found, so the same token swap); a kit that isn't hair is never looked at more
     closely, and only hair kits count as hair (a piercing, catalogue kind 'piercing', is never a style or a colour,
@@ -174,7 +179,27 @@ LASHES = (('5305781b', 'Her own lashes', 'player_story000_00_lashesnatural_fr1_0
           ('dc8c5595', 'Natural lashes', 'lashesnatural_fr1_000', False),
           ('da4d2c04', 'Cat-eye lashes', 'lashescat_fr1_000', False),
           ('6fc9c623', 'Open lashes', 'lashesopen_fr1_002', False))
-STORY_STYLE_IDS = STYLE_IDS | {int(i, 16) for i, _, _, _ in JASON_STYLES}
+# 1.57.0 (Discord, thread 1580334021597069403: "is there a hash code for the long straight NPC hair to use on Lucia?"):
+# long straight hair that other characters on Lucia's body (fr1) wear, read and written by barber.py as kits only,
+# exactly as her story styles (the Barber's "Other characters" styles, experimental). The kit ids are the ones the
+# game's ped data gives each character's hair (gamefiles/work/npc152/<character>/parts.json, kind 'hair', slot 'hair'):
+# the same kind of kit as her story styles, several of which other characters wear too (b8ac9d96 is Briana's hair and
+# her own Straight lob; f7d5f3de and 8833040c are Mandy's). Each is a hair model for Lucia's body (fr1), straight,
+# length L08 or L09 (the longest), worn loose; none is sold by a barber, in her story looks, or seen in a player's save.
+# The parting is the drawable's word after the fringe, as the barber's own styles show it: sm a centre part (Straight
+# Classic, Long High-Volume Center Part), sl or sr a side part, sb swept back (Short Slick Back), sf with bangs (High
+# Top Knot & Bangs). Left out: hairlob_fr1_044_straight_l08 (Cellerica Jenna's 5facfc93), the model of the barber's
+# Straight Middle Part Clipped 59a05b59, which Lucia can buy; and the shorter ones (L07 and below).
+# (id, name, model: the drawable without its _full, who wears it in the game)
+NPC_STYLES = (('d0ca3df5', 'Very long straight, centre part', 'hairlob_fr1_040_straight_l09_non_sm_n',
+               ('Camila Fuentes', 'Gator Trainer')),
+              ('9e2dd625', 'Very long straight, centre part, second style', 'hairlob_fr1_041_straight_l09_non_sm_n', ('Gator Trainer',)),
+              ('f8a00219', 'Very long straight, swept back', 'hairlob_fr1_023_straight_l09_non_sb_m', ('Blair',)),
+              ('9b3c1601', 'Very long straight, like Jojo’s', 'cs_jojo_hairbob_fr1_000_straight_l09_non_sm_m', ('Jojo',)),
+              ('274607d2', 'Long straight, side part', 'hairlob_fr1_013_straight_l08_non_sl_n', ('Andrea',)),
+              ('1e21faa6', 'Long straight with bangs, like Vicki’s', 'cs_vicki_hairlob_fr1_000_straight_l08_non_sf_n', ('Vicki',)))
+NPC_STYLE_IDS = {int(i, 16) for i, _, _, _ in NPC_STYLES}
+STORY_STYLE_IDS = STYLE_IDS | {int(i, 16) for i, _, _, _ in JASON_STYLES} | NPC_STYLE_IDS
 STORY_COLOUR = 0xb9691420
 BARBER_COLOUR = 0xafa8b4c2                                   # "Brown Dark 001", the barber's nearest to the story colour
 COLOUR_NAMES = {STORY_COLOUR: 'Story dark', BARBER_COLOUR: 'Brown Dark 001'}
@@ -201,8 +226,9 @@ def _never_hair(h, slot):
 
 
 def is_style(h):
-    """Whether a KitName is a hair style: a catalogue hair item at the style slot, one of the story styles, or one of
-    the game's hair styles (hairdata.STYLES); never a kit _never_hair rules out."""
+    """Whether a KitName is a hair style: a catalogue hair item at the style slot, one of the story styles (1.57.0: and
+    the other characters' hair, NPC_STYLES), or one of the game's hair styles (hairdata.STYLES); never a kit _never_hair
+    rules out."""
     return (h in STORY_STYLE_IDS or h in hairdata.STYLES or _catalogue_slot(h) == STYLE_SLOT) and not _never_hair(h, STYLE_SLOT)
 
 
@@ -217,7 +243,7 @@ def name(h):
     the barber's "Intense Dark Brown", "Long Straight Ponytail"), the story or barber colour's, else hairdata.NAMES
     (the hair model's name, made readable), else None. Display only: nothing that finds or writes a kit reads it."""
     hair = '%08x' % h in hairdata.NAMES or _catalogue_slot(h) is not None or h in COLOUR_NAMES
-    return (next((n for i, n, _, _ in STYLES + JASON_STYLES + BEARDS + BROWS + LASHES if int(i, 16) == h), None)
+    return (next((n for i, n, _, _ in STYLES + JASON_STYLES + BEARDS + BROWS + LASHES + NPC_STYLES if int(i, 16) == h), None)
             or (gamenames.text(h) if hair else None)
             or COLOUR_NAMES.get(h) or hairdata.NAMES.get('%08x' % h))
 
@@ -287,8 +313,9 @@ def _hair(t, who, notes=None):
         raise _layout('records_layout')
     out = []
     for ra, _ in fl.elements(t, mine[0][K_SAVED][0]):
+        twoc = []
         try:
-            rec = _record(t, ra)
+            rec = _record(t, ra, twoc)
         except fl.FeatureError as e:                       # one irregular look: skipped, the others still changed
             if notes is not None:
                 notes.setdefault('skipped', []).append((e.slot, e.detail))
@@ -298,15 +325,18 @@ def _hair(t, who, notes=None):
         slot, style, colour, other = rec
         if other and notes is not None:
             notes.setdefault('other', []).append((slot,) + other)
+        if twoc and style and notes is not None:
+            notes.setdefault('twoColours', []).append((slot, twoc))
         if style or colour:
             out.append((slot, style, None if other else colour))
     return out
 
 
-def _record(t, ra):
+def _record(t, ra, twoc=None):
     """One look of hers -> (slot, style kit, colour kit, (KitName, StateName) of a hair kit not at BASE or None), None
     for a saved outfit; a look this module can't read safely raises hair_layout with its reason and the slot as
-    e.slot (None when the look has no readable key)."""
+    e.slot (None when the look has no readable key). twoc (1.58.0): a list; when given, a look with two hair colours
+    isn't refused: its colour is None (left as it is) and twoc gets its colour kits."""
     def bad(reason, slot=None):
         e = _layout(reason)
         e.slot = slot
@@ -323,6 +353,7 @@ def _record(t, ra):
     if K_KITS not in rm or t[rm[K_KITS][0]] != ord('['):
         raise bad('record_layout', slot)
     style = colour = other = None
+    colours = []
     for ka, kz in fl.elements(t, rm[K_KITS][0]):
         try:
             k = _kit(t, ka, kz)
@@ -334,14 +365,19 @@ def _record(t, ra):
         kind = 'style' if is_style(h) else 'colour' if is_colour(h) else None
         if kind is None:
             continue
-        if (style if kind == 'style' else colour) is not None:
+        if kind == 'colour':
+            colours.append(h)
+        if (style if kind == 'style' else colour) is not None and not (kind == 'colour' and twoc is not None):
             raise bad('two_styles' if kind == 'style' else 'two_colours', slot)
         if state != BASE and other is None:
             other = (h, state)
         if kind == 'style':
             style = (h, at)
-        else:
+        elif colour is None:
             colour = (h, at)
+    if len(colours) > 1:                                   # two colours: which one the game wears isn't known
+        twoc[:] = colours
+        colour = None
     return slot, style, colour, other
 
 
@@ -362,7 +398,7 @@ def read(b):
     chars = []
     for who in WHO:
         c = {'key': who, 'name': P.NAME[who], 'style': None, 'colour': None, 'records': 0, 'styles': [], 'colours': [],
-             'problem': None, 'problemReason': None, 'problemRecord': None, 'otherState': [], 'skipped': []}
+             'problem': None, 'problemReason': None, 'problemRecord': None, 'otherState': [], 'skipped': [], 'twoColours': []}
         notes = {}
         try:
             recs = _hair(t, who, notes)
@@ -381,7 +417,8 @@ def read(b):
                  names={'%08x' % h: name(h) for h in set(styles) | set(colours) | {x[1] for x in other} if name(h)},
                  problem=None if styles else 'no_hair',
                  otherState=[{'record': '%08x' % sl, 'kit': '%08x' % h, 'state': '%08x' % stt} for sl, h, stt in other],
-                 skipped=[{'record': '%08x' % sl if sl is not None else None, 'reason': why} for sl, why in skipped])
+                 skipped=[{'record': '%08x' % sl if sl is not None else None, 'reason': why} for sl, why in skipped],
+                 twoColours=[{'record': '%08x' % sl, 'kits': ['%08x' % h for h in hs]} for sl, hs in notes.get('twoColours', [])])
         if not styles:                     # what is different, for the page: looks skipped, or a colour and no style
             c['problemReason'] = skipped[0][1] if skipped else 'style_unknown' if colours else None
             c['problemRecord'] = '%08x' % skipped[0][0] if skipped and skipped[0][0] is not None else None
@@ -425,7 +462,7 @@ def _plan(t, who, style, colour):
         sk = notes.get('skipped')
         raise fl.FeatureError('no_hair', ('%s (record %s)' % (sk[0][1], '%08x' % sk[0][0] if sk[0][0] is not None else '?')) if sk
                               else 'style_unknown' if any(r[2] for r in recs) else None)
-    if colour == 'story' and not any(r[2] for r in recs if r[1]) and not notes.get('other'):
+    if colour == 'story' and not any(r[2] for r in recs if r[1]) and not notes.get('other') and not notes.get('twoColours'):
         raise fl.FeatureError('no_hair')                  # (a look in another state keeps its colour: no colour line then)
     out = []
     for _slot, st, co in recs:
@@ -519,7 +556,8 @@ def _apply_style(b, edit):
             log.append({'what': FEATURE, 'feature': FEATURE, 'character': who,
                         'label': 'Story hairstyle (%s)' % P.NAME[who], 'from': _named(olds), 'to': to, 'records': recs,
                         'otherState': ['%08x' % x[0] for x in notes.get('other', [])],       # style swapped, its state kept
-                        'skipped': ['%s %s' % ('%08x' % sl if sl is not None else '?', why) for sl, why in notes.get('skipped', [])]})
+                        'skipped': ['%s %s' % ('%08x' % sl if sl is not None else '?', why) for sl, why in notes.get('skipped', [])],
+                        'twoColours': ['%08x' % sl for sl, _ in notes.get('twoColours', [])]})   # style swapped, colours kept
         cols = {o for _, o, n in plan if n == STORY_COLOUR}
         if cols:
             log.append({'what': FEATURE, 'feature': FEATURE, 'character': who,

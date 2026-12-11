@@ -167,11 +167,14 @@ class Zips(unittest.TestCase):
         for name in ('saves/../escape', 'storage/CON', 'saves/a:b', 'saves/trailing.', '/abs/path'):
             with self.subTest(name=name):
                 self.assert_bad_zip(zip_of(good, extra=[(name, b'bad')]))
-        for name in ('saves/x\\y', 'saves/a\0.txt'):
+        for name in ('saves\\..\\escape', 'saves/a\0.txt', 'saves\\CON'):
             with self.subTest(name=name):
                 zb = raw_zip(name)
                 self.assertEqual(zipfile.ZipFile(io.BytesIO(zb)).infolist()[0].orig_filename, name)   # the fixture kept it
                 self.assert_bad_zip(zb)
+        # 1.57.0: a backslash is a folder separator (a zip made on Windows), so the name is checked part by part
+        z, members = P.zip_members(raw_zip('saves\\x\\y'))
+        self.assertEqual(members[0][0], ['saves', 'x', 'y'])
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, 'w') as z:
             z.writestr('saves/a', b'1')
@@ -185,7 +188,9 @@ class Zips(unittest.TestCase):
         with self.assertRaises(X.XboxSaveError) as e:
             P.read_profile(*P.zip_members(zip_of({'readme.txt': b'hi'})))
         self.assertEqual(e.exception.code, 'platform_no_saves')
-        self.assertEqual(P.inspect('x.zip', b'PK\x03\x04 not really')['why'], 'platform_bad_zip')
+        # 1.57.1: the start of a zip with no end is a download that didn't finish (test_filecard_157)
+        self.assertEqual(P.inspect('x.zip', b'PK\x03\x04 not really')['why'], 'file_partial')
+        self.assertEqual(P.inspect('x.zip', b'PK\x03\x04 not really PK\x05\x06')['why'], 'platform_bad_zip')
 
     def assert_bad_zip(self, data):
         with self.assertRaises(X.XboxSaveError) as e:
@@ -249,8 +254,9 @@ class Inspect(unittest.TestCase):
         self.assertEqual(P.inspect('SARC0007.bin', self.jsav)['saves'][0]['name'], 'SARC0007')
         self.assertEqual(P.inspect('x', X.save_game_header(self.xbox))['why'], 'xbox_header_blob_only')
         self.assertEqual(P.inspect('x', b'{"CodeSaveBlocks":[]}')['why'], 'platform_json_only')
-        self.assertEqual(P.inspect('x', b'hello')['why'], 'xbox_not_a_save')
-        self.assertEqual(P.inspect('x', b'')['why'], 'xbox_not_a_save')
+        self.assertEqual(P.inspect('x', bytes(range(256)))['why'], 'xbox_not_a_save')
+        self.assertEqual(P.inspect('x', b'hello')['why'], 'file_web_page')      # 1.57.1: text, not a save (test_filecard_157)
+        self.assertEqual(P.inspect('x', b'')['why'], 'file_empty')
 
     def test_zips_of_each_platform(self):
         asav3 = X.convert(self.ps5, KEYS, X.XBOX)

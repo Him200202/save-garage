@@ -1,6 +1,6 @@
 """1.52.0: a calmer page. One main action a step, the options most people never need folded under it (and kept open
 once opened), long help in two lines with More help, one warning callout in view at a time, Step N of M with what comes
-next, and errors that start with what to do. Static checks on ui/app.js, ui/styles.css and the 12 translations; no
+next, and errors that start with what to do. Static checks on ui/app.js, ui/styles.css and the 13 translations; no
 browser."""
 import json
 from pathlib import Path
@@ -49,7 +49,7 @@ class CalmPage(unittest.TestCase):
 
     def test_send_options_fold_but_open_when_on(self):
         send = between('function viewSend()', 'const stallSlot')
-        self.assertIn("advanced('sendAdvanced', S.ipv4 || S.globalIpv6 || S.overwrite,", send)
+        self.assertIn("advanced('sendAdvanced', S.ipv4 || !!st.console?.sendIpv4 || S.globalIpv6 || S.overwrite,", send)
         self.assertIn("'If sending fails')", send)
         for attr in ('data-ipv4-send', 'data-global-ipv6', 'data-overwrite-send'):
             self.assertLess(send.index("advanced('sendAdvanced'"), send.index(attr))
@@ -68,7 +68,10 @@ class CalmPage(unittest.TestCase):
         skip = between('const CLAMP_SKIP', ';\n')
         for part in ('.callout', '[data-job]', '.send-musts'):
             self.assertIn(part, skip)                           # safety callouts and job boxes are never shortened
-        self.assertIn("'.info, .ok, [role=\"alert\"], .key-busy'", JS)      # errors stay in view, and (1.56.0) don't delete yet
+        # errors stay in view, and (1.56.0) don't delete yet; 1.57.1: the Send back step's I understand tick box (and any
+        # callout with a tick box) and the save-ready card are never folded
+        self.assertIn("'.info, .ok, [role=\"alert\"], .key-busy, [data-send-safe], [data-send-prep]'", JS)
+        self.assertIn("!el.querySelector('input[type=\"checkbox\"], input[type=\"radio\"]')", JS)
         self.assertIn('.is-clamped {', CSS)
 
     def test_errors_put_details_under_show_details(self):
@@ -83,7 +86,7 @@ class CalmPage(unittest.TestCase):
         self.assertEqual(len(re.findall(r'chip">Step [1-6] of 6<', XB)), 6)
 
     def test_every_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 12)
+        self.assertEqual(len(LANGS), 13)
         for text in NEW:
             self.assertNotIn('—', text)
             for code, d in LANGS.items():

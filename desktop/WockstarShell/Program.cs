@@ -22,7 +22,8 @@
 //   * WOCKSTAR_LIFELINE=stdin              : the engine exits when this shell
 //     goes away (crash or force-quit included) — the pipe's read end is the
 //     engine's stdin, and this shell keeps the write end.
-//   * WOCKSTAR_SHELL=windows/1.56.0        : reported in the UI state.
+//   * WOCKSTAR_SHELL=windows/1.58.0        : this shell's real version, reported in the UI state
+//     and checked against a release's shellMin (engine/updater.py).
 //   * WOCKSTAR_DESKTOP=1                   : per-user data folder, Quit button.
 //   * /api/quit (the UI's Quit button) makes the engine exit; this shell
 //     watches for that and closes the window.
@@ -33,15 +34,22 @@
 // browser"). The app itself never leaves its window.
 //
 // Layout on disk (produced by scripts/package_windows_app.bat):
-//   Wockstar.exe          <- this shell (what the user double-clicks)
+//   Wockstar.exe          <- this shell (what the user double-clicks). FIXED: an in-app
+//                            update never replaces it (UpdateManager.Items), so the
+//                            updater and the Version menu below survive every update.
 //   WockstarEngine.exe    <- the PyInstaller engine (renamed from Wockstar.exe)
 //   _internal/            <- the engine's bundled Python + libraries
+//   build.json            <- flavour, version, shellMin (engine/updater.py)
+//   pinned/               <- the exact 1.55.0 engine zip (pinned/README.md), unpacked
+//                            once into %LOCALAPPDATA%\Wockstar\versions\pinned-1.55.0
+//                            and offered forever in the window's Version menu
 //
 // If WebView2 is missing (Windows without Edge / the WebView2 runtime), the
 // shell shows a message box pointing at the free WebView2 runtime instead of
 // silently falling back to a browser.
 
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -54,7 +62,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 internal static class Program
 {
-    private const string Version = "1.56.0";
+    internal const string Version = "1.58.0";   // the shell's own version (WOCKSTAR_SHELL, shellMin checks)
     // Local (per-session) namespace: Global\ would need admin privilege.
     private const string MutexName = "WockstarApp";
 
@@ -83,12 +91,15 @@ internal static class Program
 
         string dir = AppContext.BaseDirectory;
 
-        // Self-update / offline rollback, before the engine starts: swap in a
-        // staged update or the previous build kept on this computer. Purely
-        // local files under %LOCALAPPDATA%\Wockstar\update — no network.
-        var trial = UpdateManager.Prepare(dir);
-        string enginePath = Path.Combine(dir, "WockstarEngine.exe");
-        if (!File.Exists(enginePath))
+        // Self-update / offline rollback / pinned 1.55.0, before the engine
+        // starts: recover a crashed swap, then either start the pinned
+        // engine where it sits or swap in a staged update or the previous
+        // build kept on this computer. Purely local files under
+        // %LOCALAPPDATA%\Wockstar — no network.
+        var plan = UpdateManager.Prepare(dir);
+        string enginePath = plan.Pinned ? UpdateManager.PinnedEngine : Path.Combine(dir, "WockstarEngine.exe");
+        string engineDir = plan.Pinned ? UpdateManager.PinnedDir : dir;
+        if (!plan.Pinned && !File.Exists(enginePath))
         {
             // Tolerate the pre-shell layout (engine still named Wockstar.exe)
             // as long as it is not this shell itself.
@@ -110,31 +121,54 @@ internal static class Program
         string token = NewToken(48);
         string url = $"http://127.0.0.1:{port}/?sg_token={token}";
 
-        var engine = StartEngine(enginePath, dir, port, token);
+        var engine = StartEngine(enginePath, engineDir, port, token);
         if (engine is null)
             return; // StartEngine already showed the error.
 
-        if (trial is not null && !UpdateManager.WaitHealthy(engine, port, token, trial.ToVersion, 90))
+        if (plan.Pinned && !UpdateManager.WaitHealthy(engine, port, token, UpdateManager.PinnedVersion, 90))
         {
-            // The new (or rolled-back) build did not come up: put the old
-            // build back from the local copy and start that instead.
-            try { if (!engine.HasExited) engine.Kill(entireProcessTree: true); } catch { }
-            try { engine.WaitForExit(10000); } catch { }
-            UpdateManager.RollBackTrial(dir, trial);
+            // The pinned 1.55.0 did not come up: never strand the user on it.
+            // The current build was never touched, so just start that.
+            StopEngine(engine);
+            UpdateManager.PinnedFailed();
+            MessageBox.Show("Pinned Wockstar 1.55.0 did not start, so Wockstar is back on the current version.",
+                "Wockstar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            plan = new LaunchPlan();
+            enginePath = Path.Combine(dir, "WockstarEngine.exe");
+            engineDir = dir;
             port = FreePort();
             token = NewToken(48);
             url = $"http://127.0.0.1:{port}/?sg_token={token}";
-            engine = StartEngine(enginePath, dir, port, token);
+            engine = StartEngine(enginePath, engineDir, port, token);
             if (engine is null)
                 return;
         }
-        else if (trial is not null)
+        else if (plan.Trial is not null && !UpdateManager.WaitHealthy(engine, port, token, plan.Trial.ToVersion, 90))
         {
-            UpdateManager.CommitTrial(dir, trial);
+            // The new (or rolled-back) build did not come up: put the old
+            // build back from the local copy and start that instead.
+            StopEngine(engine);
+            UpdateManager.RollBackTrial(dir, plan.Trial);
+            port = FreePort();
+            token = NewToken(48);
+            url = $"http://127.0.0.1:{port}/?sg_token={token}";
+            engine = StartEngine(enginePath, engineDir, port, token);
+            if (engine is null)
+                return;
+        }
+        else if (plan.Trial is not null)
+        {
+            UpdateManager.CommitTrial(dir, plan.Trial);
         }
 
-        var form = new ShellForm(engine, url, port, token);
+        var form = new ShellForm(engine, url, port, token, dir, plan.Pinned);
         Application.Run(form);
+    }
+
+    private static void StopEngine(Process engine)
+    {
+        try { if (!engine.HasExited) engine.Kill(entireProcessTree: true); } catch { }
+        try { engine.WaitForExit(10000); } catch { }
     }
 
     private static int FreePort()
@@ -221,17 +255,19 @@ internal sealed class ShellForm : Form
     private readonly string _url;
     private readonly int _port;
     private readonly string _token;
+    private readonly bool _pinned;
     private readonly WebView2 _web;
     private readonly Label _loading;
     private readonly System.Windows.Forms.Timer _watchdog;
     private bool _closing;
 
-    public ShellForm(Process engine, string url, int port, string token)
+    public ShellForm(Process engine, string url, int port, string token, string dir, bool pinned)
     {
         _engine = engine;
         _url = url;
         _port = port;
         _token = token;
+        _pinned = pinned;
 
         Text = "Wockstar";
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
@@ -279,6 +315,28 @@ internal sealed class ShellForm : Form
             catch { /* process object already gone: closing is fine */ }
         };
 
+        // The Version menu: native, in the shell, so it is ALWAYS there --
+        // including on the pinned 1.55.0, whose own page has no way back.
+        // Added last: WinForms docks controls in reverse order, so the menu
+        // takes its strip at the top and the editor fills what is left.
+        string currentVersion = UpdateManager.InstalledVersion(dir);
+        var currentItem = new ToolStripMenuItem(
+            currentVersion == "" ? "Current" : $"Current ({currentVersion})") { Checked = !pinned };
+        var pinnedItem = new ToolStripMenuItem($"Pinned {UpdateManager.PinnedVersion}")
+        {
+            Checked = pinned,
+            Enabled = pinned || UpdateManager.PinnedReady,
+        };
+        currentItem.Click += async (_, _) => await SwitchAsync(false);
+        pinnedItem.Click += async (_, _) => await SwitchAsync(true);
+        var versionMenu = new ToolStripMenuItem("Version");
+        versionMenu.DropDownItems.Add(currentItem);
+        versionMenu.DropDownItems.Add(pinnedItem);
+        var menu = new MenuStrip();
+        menu.Items.Add(versionMenu);
+        MainMenuStrip = menu;
+        Controls.Add(menu);
+
         Load += async (_, _) => await StartAsync();
         FormClosing += (_, _) =>
         {
@@ -295,9 +353,11 @@ internal sealed class ShellForm : Form
 
     private async Task StartAsync()
     {
+        // A WebView2 folder per engine: the pinned 1.55.0 page never reads a
+        // newer page's storage, or the other way round.
         string userData = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Wockstar", "webview2");
+            "Wockstar", _pinned ? "webview2-1.55.0" : "webview2");
         try
         {
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
@@ -357,6 +417,65 @@ internal sealed class ShellForm : Form
 
         _watchdog.Start();
         _web.Source = new Uri(_url);
+    }
+
+    /// <summary>Version menu: switch between the current engine and the pinned
+    /// 1.55.0. Refused while a task runs; otherwise the marker is written and
+    /// the shell relaunches itself, which starts the chosen engine.</summary>
+    private async Task SwitchAsync(bool toPinned)
+    {
+        if (toPinned == _pinned || _closing) return;
+        bool? running = await JobRunningAsync();
+        if (running is null)
+        {
+            MessageBox.Show("Wockstar could not check whether a task is running, so it did not switch versions. Try again in a moment.",
+                "Wockstar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (running.Value)
+        {
+            MessageBox.Show("A task is running, so Wockstar cannot switch versions yet. Wait for it to finish, then try again.",
+                "Wockstar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        string what = toPinned ? $"pinned Wockstar {UpdateManager.PinnedVersion}" : "the current version";
+        if (MessageBox.Show($"Switch to {what}? Wockstar restarts on that version. Your saves and settings stay where they are, and this Version menu is always here to switch back.",
+                "Wockstar", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+        try { UpdateManager.SetActive(toPinned); }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Wockstar could not switch versions.\n\n{ex.Message}",
+                "Wockstar", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        _closing = true;
+        _watchdog.Stop();
+        try { if (!_engine.HasExited) _engine.Kill(entireProcessTree: true); } catch { }
+        try { _engine.WaitForExit(10000); } catch { }
+        // The new shell waits for this one's mutex (Program.Main retries).
+        try { Process.Start(new ProcessStartInfo { FileName = Environment.ProcessPath!, UseShellExecute = true }); }
+        catch { /* the user can open Wockstar again by hand; the marker is written */ }
+        Close();
+    }
+
+    /// <summary>Whether the engine has a task running (/api/state job.status,
+    /// the same in 1.55.0 and current), or null when it cannot be asked.</summary>
+    private async Task<bool?> JobRunningAsync()
+    {
+        try
+        {
+            using var handler = new HttpClientHandler { UseProxy = false };
+            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{_port}/api/state");
+            request.Headers.Add("X-Wockstar-Token", _token);
+            using var response = await http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) return null;
+            var state = JsonNode.Parse(await response.Content.ReadAsStringAsync()) as JsonObject;
+            if (state?["job"] is not JsonObject job) return null;
+            return job["status"]?.GetValue<string>() == "running";
+        }
+        catch { return null; }
     }
 
     private async Task<bool> WaitForEngineAsync(TimeSpan timeout)
@@ -424,6 +543,22 @@ internal sealed class ShellForm : Form
 ///   journal.json       written before any swap; a journal found at start
 ///                      means a crash/power cut mid-swap, so the old build
 ///                      is put back before anything starts.
+///   active.json        {"active": "current" | "pinned-1.55.0"}: which engine
+///                      to start (the Version menu, or Go back to 1.55.0).
+///
+/// The shell itself is FIXED: Items below never holds Wockstar.exe, so no
+/// update, rollback or recovery replaces the running updater. A release zip
+/// still carries a shell for fresh installs; SwapIn simply ignores it (and
+/// the zip's pinned/ seed: the installed pin never depends on an update). A
+/// release that truly needs a newer shell says so in build.json's shellMin
+/// and is downloaded by hand instead (engine/updater.py refuses to stage it;
+/// Prepare checks again).
+///
+/// The pinned 1.55.0 lives outside update\ altogether, in
+/// %LOCALAPPDATA%\Wockstar\versions\pinned-1.55.0 (EnsurePinned), and is
+/// started where it sits. It is never in previous/current/redo/staged, and
+/// no path here writes to versions\ or the install's pinned\ except
+/// EnsurePinned re-seeding a missing or damaged pin.
 ///
 /// Rollback makes ZERO network calls: no GitHub, no Save Garage, no
 /// GarlicSaves. It works even if every external service is gone, as long
@@ -437,13 +572,35 @@ internal sealed class Trial
     public string ToVersion = "";
 }
 
+/// <summary>What Prepare decided: the pinned 1.55.0 engine, or the installed
+/// one (with a trial to health-check when a swap just happened).</summary>
+internal sealed class LaunchPlan
+{
+    public Trial? Trial;
+    public bool Pinned;
+}
+
 internal static class UpdateManager
 {
-    private static readonly string[] Items = { "Wockstar.exe", "WockstarEngine.exe", "_internal", "build.json" };
+    // What a swap or snapshot moves. NEVER Wockstar.exe (the fixed shell) and
+    // never pinned/ (the 1.55.0 seed): a staged zip's copies of both are ignored.
+    private static readonly string[] Items = { "WockstarEngine.exe", "_internal", "build.json" };
+
+    public const string PinnedVersion = "1.55.0";
+    private const string PinnedId = "pinned-1.55.0";
+    private const string PinnedZipName = "wockstar-1.55.0-engine.zip";
+    // The exact 1.55.0 engine zip (pinned/README.md); also pinned in
+    // engine/updater.py, scripts/package_windows_app.bat and CI.
+    private const string PinnedZipSha256 = "2ff39d7fb6f3a64fa98d56b2cc44ae564f25af7b0b2b891dc17037f11ba35d50";
 
     private static string DataDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wockstar");
     private static string Upd => Path.Combine(DataDir, "update");
+    private static string VersionsDir => Path.Combine(DataDir, "versions");
+    public static string PinnedDir => Path.Combine(VersionsDir, PinnedId);
+    public static string PinnedEngine => Path.Combine(PinnedDir, "WockstarEngine.exe");
+    public static bool PinnedReady => File.Exists(PinnedEngine);
+    private static string PinnedManifest => Path.Combine(VersionsDir, PinnedId + ".json");
 
     private static void Log(string msg)
     {
@@ -491,8 +648,30 @@ internal static class UpdateManager
         return false;
     }
 
-    private static string InstalledVersion(string dir) =>
+    public static string InstalledVersion(string dir) =>
         Str(ReadJson(Path.Combine(dir, "build.json")), "version") ?? "";
+
+    /// <summary>Copy/remove/move with backoff: an antivirus scanner can hold a
+    /// freshly written exe or dll for a second or two.</summary>
+    private static void Retry(Action action)
+    {
+        for (int i = 0; ; i++)
+        {
+            try { action(); return; }
+            catch (Exception ex) when (i < 7 && (ex is IOException || ex is UnauthorizedAccessException))
+            {
+                Thread.Sleep(200 * (i + 1));
+            }
+        }
+    }
+
+    private static string Sha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    private static void MoveDir(string src, string dst) => Retry(() => Directory.Move(src, dst));
 
     private static void CopyItem(string src, string dst)
     {
@@ -500,14 +679,17 @@ internal static class UpdateManager
         {
             Directory.CreateDirectory(dst);
             foreach (string f in Directory.GetFiles(src))
-                File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), overwrite: true);
+            {
+                string from = f, to = Path.Combine(dst, Path.GetFileName(f));
+                Retry(() => File.Copy(from, to, overwrite: true));
+            }
             foreach (string d in Directory.GetDirectories(src))
                 CopyItem(d, Path.Combine(dst, Path.GetFileName(d)));
         }
         else if (File.Exists(src))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-            File.Copy(src, dst, overwrite: true);
+            Retry(() => File.Copy(src, dst, overwrite: true));
         }
     }
 
@@ -515,8 +697,11 @@ internal static class UpdateManager
     {
         try
         {
-            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
-            else if (File.Exists(path)) File.Delete(path);
+            Retry(() =>
+            {
+                if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+                else if (File.Exists(path)) File.Delete(path);
+            });
         }
         catch { /* a locked leftover is tidied next start */ }
     }
@@ -536,12 +721,12 @@ internal static class UpdateManager
             ["at"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         });
         RemoveItem(dest);
-        Directory.Move(tmp, dest);
+        MoveDir(tmp, dest);
     }
 
-    /// <summary>Put the build in srcDir into the install folder. The running
-    /// shell exe is renamed out of the way first (Windows allows renaming a
-    /// running exe; the .old file is deleted on a later start).</summary>
+    /// <summary>Put the build in srcDir into the install folder: Items only,
+    /// so a staged zip's Wockstar.exe and pinned/ are ignored and the running
+    /// shell is never replaced.</summary>
     private static void SwapIn(string dir, string srcDir)
     {
         foreach (string item in Items)
@@ -549,15 +734,7 @@ internal static class UpdateManager
             string src = Path.Combine(srcDir, item);
             string dst = Path.Combine(dir, item);
             if (!File.Exists(src) && !Directory.Exists(src)) continue;
-            if (item == "Wockstar.exe" && File.Exists(dst))
-            {
-                string old = dst + ".old-" + Environment.ProcessId;
-                try { File.Move(dst, old, overwrite: true); } catch { /* copy over it below may still work */ }
-            }
-            else if (item == "_internal")
-            {
-                RemoveItem(dst);
-            }
+            if (item == "_internal") RemoveItem(dst);   // whole: no stale files of the old build
             CopyItem(src, dst);
         }
     }
@@ -600,9 +777,124 @@ internal static class UpdateManager
         catch (Exception ex) { Log($"could not snapshot current build: {ex.Message}"); }
     }
 
-    /// <summary>Before the engine starts: recover a crashed swap, or swap in
-    /// a staged update / the previous build. Returns the trial to health-check.</summary>
-    public static Trial? Prepare(string dir)
+    /// <summary>Every file staged.json lists is there and hashes to what the
+    /// engine verified against the signed release, so nothing that changed on
+    /// disk since (a torn copy, another program) is ever swapped in.</summary>
+    private static bool VerifyStaged(JsonObject? staged)
+    {
+        try
+        {
+            if (staged?["files"] is not JsonObject files || files.Count == 0) return false;
+            foreach (var (rel, node) in files)
+            {
+                string? want = node?.GetValue<string>();
+                if (want is null || rel.Contains("..") || Path.IsPathRooted(rel)) return false;
+                string path = Path.Combine(Upd, "staged", rel.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(path) || Sha256(path) != want)
+                {
+                    Log($"staged file {rel} is missing or changed since it was verified");
+                    return false;
+                }
+            }
+            return true;
+        }
+        catch (Exception ex) { Log($"staged update could not be checked: {ex.Message}"); return false; }
+    }
+
+    /// <summary>The unpacked pin matches its manifest, file for file.</summary>
+    private static bool PinnedIntact()
+    {
+        try
+        {
+            var manifest = ReadJson(PinnedManifest);
+            if (Str(manifest, "version") != PinnedVersion || Str(manifest, "zipSha256") != PinnedZipSha256)
+                return false;
+            if (manifest?["files"] is not JsonObject files || files.Count == 0 || !PinnedReady) return false;
+            foreach (var (rel, node) in files)
+            {
+                string path = Path.Combine(PinnedDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(path) || Sha256(path) != node?.GetValue<string>()) return false;
+            }
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Make sure the pinned 1.55.0 is unpacked in versions\, from the
+    /// install's pinned\ seed: its hash must be the pinned one, it is unpacked
+    /// beside the destination and moved in whole, and a per-file manifest is
+    /// kept so a missing or damaged pin is re-seeded at the next start. A
+    /// failure only logs -- the current version stays usable. This is the one
+    /// path that writes to versions\; nothing ever writes to the seed.</summary>
+    private static bool EnsurePinned(string dir)
+    {
+        try
+        {
+            if (PinnedIntact()) return true;
+            string zip = Path.Combine(dir, "pinned", PinnedZipName);
+            if (!File.Exists(zip)) { Log("pinned 1.55.0 seed is missing from the install folder"); return false; }
+            if (Sha256(zip) != PinnedZipSha256) { Log("pinned 1.55.0 seed hash is wrong; not unpacking it"); return false; }
+            Directory.CreateDirectory(VersionsDir);
+            string tmp = PinnedDir + ".new";
+            RemoveItem(tmp);
+            ZipFile.ExtractToDirectory(zip, tmp);   // .NET refuses members outside tmp
+            if (!File.Exists(Path.Combine(tmp, "WockstarEngine.exe")) || !Directory.Exists(Path.Combine(tmp, "_internal")))
+            {
+                Log("pinned 1.55.0 seed does not hold the 1.55.0 engine");
+                RemoveItem(tmp);
+                return false;
+            }
+            var files = new JsonObject();
+            foreach (string f in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories))
+                files[Path.GetRelativePath(tmp, f).Replace(Path.DirectorySeparatorChar, '/')] = Sha256(f);
+            RemoveItem(PinnedDir);
+            MoveDir(tmp, PinnedDir);
+            WriteJson(PinnedManifest, new JsonObject
+            {
+                ["version"] = PinnedVersion, ["zipSha256"] = PinnedZipSha256, ["files"] = files,
+            });
+            Log("pinned 1.55.0 unpacked into versions/pinned-1.55.0");
+            return true;
+        }
+        catch (Exception ex) { Log($"pinned 1.55.0 could not be prepared: {ex.Message}"); return false; }
+    }
+
+    private static bool PinnedActive() =>
+        Str(ReadJson(Path.Combine(Upd, "active.json")), "active") == PinnedId;
+
+    /// <summary>Write the switch marker, keeping config.json from before the
+    /// switch (the engines share one data folder). engine/updater.py writes
+    /// the same two files for Go back to 1.55.0 in the page.</summary>
+    public static void SetActive(bool pinned)
+    {
+        Directory.CreateDirectory(Upd);
+        string cfg = Path.Combine(DataDir, "config.json");
+        if (File.Exists(cfg))
+        {
+            try { File.Copy(cfg, Path.Combine(Upd, "config-before-switch.json"), overwrite: true); }
+            catch { /* a copy that can't be made must not stop the switch */ }
+        }
+        WriteJson(Path.Combine(Upd, "active.json"), new JsonObject
+        {
+            ["active"] = pinned ? PinnedId : "current",
+            ["at"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        });
+        Log($"active version set to {(pinned ? PinnedId : "current")}");
+    }
+
+    /// <summary>The pinned engine did not come up: back to current, for good
+    /// until the user chooses it again.</summary>
+    public static void PinnedFailed()
+    {
+        Log("pinned 1.55.0 failed its health check; back to the current version");
+        try { SetActive(false); } catch { }
+    }
+
+    /// <summary>Before the engine starts: recover a crashed swap first, make
+    /// sure the pinned 1.55.0 is there, then start it where it sits when it is
+    /// the active version (no staged update or rollback is applied under it),
+    /// or swap in a staged update / the previous build.</summary>
+    public static LaunchPlan Prepare(string dir)
     {
         try
         {
@@ -626,8 +918,20 @@ internal static class UpdateManager
                 RemoveItem(Path.Combine(Upd, "staged"));
                 ClearMarkers();
                 current = InstalledVersion(dir);
-                SnapshotCurrentIfNeeded(dir, current);
-                return null;
+                // Fall through: the staged copy and markers are gone, so what
+                // follows can only start the pin or the build just put back.
+            }
+
+            bool pinnedReady = EnsurePinned(dir);
+            if (PinnedActive())
+            {
+                if (pinnedReady)
+                {
+                    Log("starting the pinned 1.55.0; the current build is untouched");
+                    return new LaunchPlan { Pinned = true };
+                }
+                Log("pinned 1.55.0 was chosen but is not usable; back to the current version");
+                try { SetActive(false); } catch { }
             }
 
             // Offline rollback: previous\ is already on this computer.
@@ -644,10 +948,10 @@ internal static class UpdateManager
                 // The build we just left becomes the new previous, so going
                 // back is itself reversible.
                 RemoveItem(prevDir);
-                Directory.Move(Path.Combine(Upd, "redo"), prevDir);
+                MoveDir(Path.Combine(Upd, "redo"), prevDir);
                 WriteJournal("rollback", current, prevVersion, "trial");
                 ClearMarkers();
-                return new Trial { Kind = "rollback", FromVersion = current, ToVersion = prevVersion };
+                return new LaunchPlan { Trial = new Trial { Kind = "rollback", FromVersion = current, ToVersion = prevVersion } };
             }
             if (rollback is not null) { Log("rollback asked but no previous build kept; ignoring"); ClearMarkers(); }
 
@@ -663,28 +967,52 @@ internal static class UpdateManager
                 bool auto = cfg is null || !cfg.TryGetPropertyValue("autoUpdate", out var a) ||
                             a is null || a.GetValue<bool>();
                 bool skipped = Str(cfg, "skipVersion") == stagedVersion;
-                bool chosen = File.Exists(Path.Combine(Upd, "apply.json"));
+                var apply = ReadJson(Path.Combine(Upd, "apply.json"));
+                bool chosen = apply is not null && Str(apply, "to") == stagedVersion;
+                if (apply is not null && !chosen)
+                {
+                    Log($"ignoring an apply marker for {Str(apply, "to")}: {stagedVersion} is staged");
+                    RemoveItem(Path.Combine(Upd, "apply.json"));
+                }
+                string? shellMin = Str(ReadJson(Path.Combine(stagedTree, "build.json")), "shellMin");
                 if (chosen || (auto && !skipped))
                 {
-                    Log($"installing staged update {current} -> {stagedVersion}");
-                    WriteJournal("update", current, stagedVersion, "swapping");
-                    Snapshot(dir, prevDir, current, "previous.json");
-                    SwapIn(dir, stagedTree);
-                    WriteJournal("update", current, stagedVersion, "trial");
-                    ClearMarkers();
-                    return new Trial { Kind = "update", FromVersion = current, ToVersion = stagedVersion };
+                    if (Newer(shellMin, Program.Version))
+                    {
+                        // The engine refuses to stage this; never swap it in either.
+                        Log($"staged {stagedVersion} needs shell {shellMin}, this is {Program.Version}; it must be downloaded by hand");
+                    }
+                    else if (!VerifyStaged(staged))
+                    {
+                        // Changed on disk since the engine verified it: drop it
+                        // whole. The version is not marked failed -- the engine
+                        // downloads it again at its next check.
+                        Log($"staged {stagedVersion} did not match its verified hashes; dropped");
+                        RemoveItem(Path.Combine(Upd, "staged"));
+                        ClearMarkers();
+                    }
+                    else
+                    {
+                        Log($"installing staged update {current} -> {stagedVersion} (engine only; the shell and pin stay)");
+                        WriteJournal("update", current, stagedVersion, "swapping");
+                        Snapshot(dir, prevDir, current, "previous.json");
+                        SwapIn(dir, stagedTree);
+                        WriteJournal("update", current, stagedVersion, "trial");
+                        ClearMarkers();
+                        return new LaunchPlan { Trial = new Trial { Kind = "update", FromVersion = current, ToVersion = stagedVersion } };
+                    }
                 }
-                Log($"staged {stagedVersion} held: auto={auto} skipped={skipped} chosen={chosen}");
+                else Log($"staged {stagedVersion} held: auto={auto} skipped={skipped} chosen={chosen}");
             }
 
             SnapshotCurrentIfNeeded(dir, current);
-            return null;
+            return new LaunchPlan();
         }
         catch (Exception ex)
         {
             // Never let update bookkeeping stop the app from starting.
             Log($"update step skipped: {ex.Message}");
-            return null;
+            return new LaunchPlan();
         }
     }
 
@@ -744,7 +1072,7 @@ internal static class UpdateManager
                     Snapshot(dir, Path.Combine(Upd, "redo"), trial.ToVersion, "previous.json");
                     SwapIn(dir, prevDir);
                     RemoveItem(prevDir);
-                    Directory.Move(Path.Combine(Upd, "redo"), prevDir);
+                    MoveDir(Path.Combine(Upd, "redo"), prevDir);
                 }
             }
             else

@@ -134,8 +134,11 @@ METADATA_PATH = os.environ.get("DT_METADATA", "poc/dt-crypto/metadata-125-only13
 # PC's address on the console's network, so it is detected from the discovery
 # packet that arrives (see discovery_server) unless it is pinned with
 # --advertise-address / DT_ADVERTISE.  The literal below is only a last-resort
-# fallback for a machine with no usable route.
-DATA_ADDRESS = bytes.fromhex("00000000000000000000ffffc0a8006f")
+# placeholder: when no search has been heard (a phone can't listen on UDP 1006, a
+# Mac's Wi-Fi may drop it) the console info gives the address of the interface
+# that routes to the PS5 instead (legacy_data_address), never this.
+FALLBACK_ADDRESS = bytes.fromhex("00000000000000000000ffffc0a8006f")
+DATA_ADDRESS = FALLBACK_ADDRESS
 ADDRESS_PINNED = False
 COMMAND_PORT = int(os.environ.get("DT_PORT", "1004"))
 DATA_PORT = int(os.environ.get("DT_DATA_PORT", str(COMMAND_PORT + 1)))
@@ -255,6 +258,15 @@ def discovery_server(port, ipv6=False):
     print(f"[ddp] listening on UDP {port}", flush=True)
     console_ip = os.environ.get("DT_CONSOLE_IP", "")
     if console_ip and not ipv6:
+        # Announcing without waiting for a search (a Mac on Wi-Fi, or a phone that can't listen on UDP 1006): the
+        # console's search may never arrive here, so the data address is the route toward the console from the start.
+        if not ADDRESS_PINNED:
+            detected = local_ipv4_toward(console_ip)
+            mapped = ipv4_mapped(detected) if detected else None
+            if mapped:
+                DATA_ADDRESS = mapped
+                print(f"[ddp] advertising data address {detected} (route toward {console_ip}), data port {DATA_PORT}",
+                      flush=True)
         threading.Thread(target=advertise, args=(sock, console_ip), daemon=True).start()
     while True:
         data, address = sock.recvfrom(4096)
@@ -338,6 +350,8 @@ def format_data_address(packed):
         return f"IPv4 {mapped}"
     if addr.is_link_local:
         return f"IPv6 link-local {addr}"
+    if addr.version == 6 and addr in LOCAL_ONLY:
+        return f"IPv6 local-only {addr}"
     return f"IPv6 {addr}"
 
 
@@ -450,8 +464,20 @@ def cache_pairing_prefix(body):
     print("[pairing] cached console approval for future metadata downloads", flush=True)
 
 
+def netifs_wanted():
+    """A phone (the engine's NETIFS: WOCKSTAR_NETIFS=1, or Python on Android or iOS saying so): no psutil there, so the
+    interfaces come from the C library's getifaddrs() (engine/netifs.py), which gives the same."""
+    return os.environ.get("WOCKSTAR_NETIFS") == "1" or sys.platform in ("android", "ios")
+
+
 def adapter_addresses():
     """Local interface names and their IP addresses; portable Windows installs can also query the OS directly."""
+    if netifs_wanted():
+        try:
+            import netifs
+            return {name: [a.address for a in rows] for name, rows in netifs.addresses().items()}
+        except (ImportError, OSError):
+            pass
     try:
         import psutil
     except (ImportError, OSError):
@@ -502,31 +528,63 @@ def select_link_local(sock, attempts, retry=None):
 
 
 def local_global_ipv6(sock):
-    """A global (routable) IPv6 on the interface carrying this command connection, preferring one that shares the
-    peer's /64 prefix. For the experimental DT_ADVERTISE=global send-back path (issue #56): a console that will not
+    """A global IPv6 (2000::/3, never a unique local fd... one) on the interface carrying this command connection,
+    preferring one that shares the peer's /64 prefix. For the experimental DT_ADVERTISE=global send-back path (issue #56): a console that will not
     open the data connection to the PC's link-local address may accept a global one on the same prefix."""
-    local = ipaddress.ip_address(sock.getsockname()[0].split("%")[0])
-    local = getattr(local, "ipv4_mapped", None) or local
     try:
         peer = ipaddress.ip_address(sock.getpeername()[0].split("%")[0])
     except (ValueError, OSError):
         peer = None
-    adapter = None
+    adapter, routable = adapter_global_ipv6(sock)
+    if peer is not None and peer.version == 6:
+        same_prefix = [a for a in routable if (int(a) >> 64) == (int(peer) >> 64)]
+        if same_prefix:
+            return same_prefix[0].packed
+    if routable:
+        return routable[0].packed
+    raise LocalIPv6Unavailable(adapter)
+
+
+# Global unicast IPv6 (2000::/3): the only addresses that count as global. A unique local address (fc00::/7, in practice
+# fd..., which a FRITZ!Box and others hand out with no IPv6 from the internet provider) is local-only: until 1.57.0 it
+# counted as global, and GitHub #291's PS5 (CFI-1116A, Wi-Fi), pointed at an fd12 address, made no data connection.
+GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
+LOCAL_ONLY = ipaddress.ip_network("fc00::/7")
+
+
+def is_global_ipv6(addr):
+    return addr.version == 6 and addr in GLOBAL_UNICAST
+
+
+def adapter_global_ipv6(sock):
+    """(the name of the adapter carrying this command connection or None, its global IPv6 addresses (2000::/3), sorted).
+    Link-local and unique local (fc00::/7) addresses don't count."""
+    local = ipaddress.ip_address(sock.getsockname()[0].split("%")[0])
+    local = getattr(local, "ipv4_mapped", None) or local
     for name, addresses in adapter_addresses().items():
         ips = [ipaddress.ip_address(address.split("%")[0]) for address in addresses]
         if local not in ips:
             continue
-        adapter = name
-        routable = sorted({a for a in ips if a.version == 6 and not a.is_link_local
-                           and not a.is_loopback and not a.is_unspecified and not a.is_multicast}, key=int)
-        if peer is not None and peer.version == 6:
-            same_prefix = [a for a in routable if (int(a) >> 64) == (int(peer) >> 64)]
-            if same_prefix:
-                return same_prefix[0].packed
-        if routable:
-            return routable[0].packed
-        break
-    raise LocalIPv6Unavailable(adapter)
+        return name, sorted({a for a in ips if is_global_ipv6(a)}, key=int)
+    return None, []
+
+
+def note_no_global_ipv6(sock):
+    """With the newer console info about to give this PC's link-local address: say so when the adapter carrying this
+    command connection has no global IPv6 address (2000::/3) either, only link-local or unique local fd... ones (GitHub
+    #286, #291, v6answer-157). The newer console info
+    carries a 16-byte address with no zone, and every PS5 seen so far that asked for it and didn't reach the link-local
+    address also turned the legacy IPv4 answer down (#7, NW-102265-6), so on such a network only an IPv6 address the PS5
+    reaches (a global one, #56) is known to work. The engine shows that before the PS5 gives up. What is sent doesn't
+    change. Returns True when the line was printed."""
+    try:
+        adapter, routable = adapter_global_ipv6(sock)
+    except (ValueError, OSError):       # the adapters couldn't be read: say nothing rather than guess
+        return False
+    if adapter is None or routable:
+        return False
+    print("[compat] this computer has no global IPv6 address on the adapter facing the PS5, only link-local", flush=True)
+    return True
 
 
 def should_advertise_global(peer_ip):
@@ -542,6 +600,37 @@ def should_advertise_global(peer_ip):
             and POWER_REQUESTS.get(peer_ip, 0) >= AUTO_GLOBAL_AFTER):
         return True, "the console hasn't opened the data connection after %d tries" % POWER_REQUESTS.get(peer_ip, 0)
     return False, None
+
+
+def legacy_data_address(sock):
+    """The data address the legacy (IPv4) console info gives. Pinned (DT_ADVERTISE), or learnt from the console's search
+    (discovery_server): that one, as always. Never learnt, because no search reached this device (a phone that can't
+    listen on UDP 1006, a Mac whose Wi-Fi drops the broadcast): the address of the interface that routes to the PS5 on
+    this command connection, not the FALLBACK_ADDRESS placeholder (192.168.0.111), which sent such a PS5 looking for
+    its data on someone else's network (dev_scratch/research/nopc/04, section 3)."""
+    if ADDRESS_PINNED or DATA_ADDRESS != FALLBACK_ADDRESS:
+        return DATA_ADDRESS
+    try:
+        peer = ipaddress.ip_address(sock.getpeername()[0].split("%")[0])
+        peer = getattr(peer, "ipv4_mapped", None) or peer
+    except (OSError, ValueError, TypeError, AttributeError, IndexError):
+        peer = None
+    detected = local_ipv4_toward(str(peer)) if peer is not None and peer.version == 4 else ""
+    if not detected:                # no route to ask about: the address the console's command connection reached
+        try:
+            own = ipaddress.ip_address(sock.getsockname()[0].split("%")[0])
+            own = getattr(own, "ipv4_mapped", None) or own
+            detected = str(own) if own.version == 4 and not own.is_unspecified else ""
+        except (OSError, ValueError, TypeError, AttributeError, IndexError):
+            detected = ""
+    mapped = ipv4_mapped(detected) if detected else None
+    if mapped:
+        print(f"[ddp] no search heard: advertising data address {detected} (route toward {peer}), data port {DATA_PORT}",
+              flush=True)
+        return mapped
+    print("[ddp] no search heard and no IPv4 route toward the console: advertising the placeholder data address",
+          flush=True)
+    return DATA_ADDRESS
 
 
 def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None, address_attempts=None):
@@ -563,6 +652,7 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None, address_att
         recv_sequence += 1
         cmd, sub, version, flags, size = struct.unpack("<BBHIQ", header)
         COMMAND_STATE["sub"] = sub
+        v6_answer = None
         print(f"[cmd] {cmd:#x} sub={sub} version={version:#x} body={size}", flush=True)
         body = b""
         if size and not (cmd == 0x92 and size == 4000000):
@@ -579,7 +669,12 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None, address_att
             extended = wants_extended(body)
             # IPv4 send-back (issue #48): the answer 1.30.0 gave every console, so the data comes over IPv4
             forced = extended and os.environ.get("DT_FORCE_LEGACY") == "1"
-            if forced:
+            # A pinned IPv4 data address (a helper or relay in front of a phone, nopc/04) can't go in the newer console
+            # info, whose data comes over IPv6: such a PS5 gets the legacy one instead, as Send over IPv4 gives it
+            pinned_ipv4 = extended and not forced and ADDRESS_PINNED and address_kind(DATA_ADDRESS) == "IPv4"
+            # the automatic IPv4 fallback (V4_FALLBACK): an IPv6 answer of this send-back got no data connection
+            fallback = extended and not forced and not pinned_ipv4 and V4_FALLBACK["on"]
+            if forced or pinned_ipv4 or fallback:
                 extended = False
             if extended:
                 peer_ip = sock.getpeername()[0]
@@ -591,7 +686,11 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None, address_att
                 # and once a data connection has come every later answer gives the address it reached (DATA_REACHED).
                 want_global, why = should_advertise_global(peer_ip)
                 reached = DATA_REACHED["ipv6"]
-                if reached is not None:
+                if ADDRESS_PINNED:
+                    # a pinned IPv6 address (DT_ADVERTISE): the newer console info gives it too, not this device's own
+                    address = DATA_ADDRESS
+                    print("[compat] advertising the pinned IPv6 data address on the newer console info", flush=True)
+                elif reached is not None:
                     # the console's data connection already reached this address: give it the same one (issue #158)
                     address = reached
                     print("[compat] advertising the IPv6 data address the PS5's last data connection reached (%s)"
@@ -605,16 +704,27 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None, address_att
                         print("[compat] wanted a global IPv6 data address but found none; using link-local", flush=True)
                 else:
                     address = select_link_local(sock, address_attempts, sub if cmd == 0x91 else None)
+                    note_no_global_ipv6(sock)
                 if prepare_ipv6 is None:
                     raise ValueError("IPv6 data listener was not configured")
                 prepare_ipv6()
                 print("[compat] the PS5 asked for the newer console info: IPv6 data, oracle keys", flush=True)
                 watch_data_connection(address)
             else:
-                address = DATA_ADDRESS
-                print("[compat] IPv4 send-back: the PS5 asked for the newer console info and gets the legacy one" if forced
-                      else "[compat] legacy console info and data listener", flush=True)
+                if fallback:            # the address this PS5 reached over IPv4, not one learnt from a search
+                    address = control_ipv4(sock) or V4_FALLBACK["address"] or legacy_data_address(sock)
+                    print("[compat] IPv4 fallback: the PS5 asked for the newer console info and gets the legacy one, so "
+                          "its data comes over IPv4", flush=True)
+                else:
+                    address = legacy_data_address(sock)
+                if pinned_ipv4:
+                    print("[compat] pinned IPv4 data address: the PS5 asked for the newer console info and gets the "
+                          "legacy one, so its data comes over IPv4 (as Send over IPv4)", flush=True)
+                elif not fallback:
+                    print("[compat] IPv4 send-back: the PS5 asked for the newer console info and gets the legacy one"
+                          if forced else "[compat] legacy console info and data listener", flush=True)
             response_body = console_info(hardware, product_code, body[56:73], version_a, version_b, address, extended)
+            v6_answer = address if extended else None
             print(f"[compat] console info advertises data address {format_data_address(address)} port {DATA_PORT}", flush=True)
             if os.environ.get("DT_LOG_CONSOLE_INFO") == "1":
                 print(f"[compat] console info bytes (72, echoes the console's own ids; no account or save data): "
@@ -662,6 +772,8 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None, address_att
             send_command_record(sock, send_key, send_nonce, send_sequence, struct.pack("<I", 1000))
             send_sequence += 1
         print(f"[cmd] response complete cmd={cmd:#x}", flush=True)
+        if v6_answer is not None:
+            arm_v4_fallback(sock, v6_answer)     # the PS5 now fetches the save over IPv6: if it doesn't, IPv4
         if cmd == 0x92:
             break
         if cmd not in (0x91, 0x93, 0xA1, 0xB3):
@@ -670,15 +782,17 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None, address_att
 
 
 def address_kind(packed):
-    """'link-local', 'global' or 'IPv4' for a 16-byte packed data address: what the Show details line may say, without
-    the address itself."""
+    """'link-local', 'local-only' (a unique local fc00::/7 address, #291), 'global' or 'IPv4' for a 16-byte packed data
+    address: what the Show details line may say, without the address itself."""
     try:
         addr = ipaddress.ip_address(bytes(packed))
     except ValueError:
         return "unknown"
     if getattr(addr, "ipv4_mapped", None) is not None:
         return "IPv4"
-    return "link-local" if addr.is_link_local else "global"
+    if addr.is_link_local:
+        return "link-local"
+    return "local-only" if addr in LOCAL_ONLY else "global"
 
 
 def note_data_reached(local):
@@ -695,6 +809,69 @@ def note_data_reached(local):
 
 
 DATA_WATCH_SECONDS = 30
+# The automatic IPv4 fallback (1.57.0; Discord, a Mac on 1.56.0): a PS5 told to fetch the save from an IPv6 address
+# (link-local or global) that opens no data connection within V4_FALLBACK_SECONDS of that answer is stuck there, as no
+# data connection ever comes after that long on a send-back that works (the PS5 opens it right after the answer, before
+# its Start Transfer screen). This try is then ended (the control connection closed, as a PS5 that can't reach the data
+# address does itself), and every later answer of this send-back is the legacy one with this PC's IPv4 data address,
+# provided the PS5 reached this PC over IPv4 (its control connection), so the two share an IPv4 network. "since": when
+# the first IPv6 answer with no data connection after it went out; a data connection clears it. DT_NO_V4_FALLBACK=1
+# turns it off; a pinned data address (a helper or relay) is never replaced.
+V4_FALLBACK_SECONDS = float(os.environ.get("DT_V4_FALLBACK_SECONDS") or 20)
+V4_FALLBACK = {"on": False, "since": None, "address": None}
+
+
+def control_ipv4(sock):
+    """This PC's IPv4 address on the control connection `sock` (16-byte IPv4-mapped form), when the PS5 reached it over
+    IPv4: the data address the IPv4 fallback gives. None when the connection is IPv6, or its addresses can't be read."""
+    try:
+        peer = ipaddress.ip_address(str(sock.getpeername()[0]).split("%")[0])
+        own = ipaddress.ip_address(str(sock.getsockname()[0]).split("%")[0])
+    except (OSError, ValueError, IndexError, TypeError):
+        return None
+    peer = getattr(peer, "ipv4_mapped", None) or peer
+    own = getattr(own, "ipv4_mapped", None) or own
+    if peer.version != 4 or own.version != 4 or own.is_unspecified or own.is_loopback and not peer.is_loopback:
+        return None
+    return ipv4_mapped(str(own))
+
+
+def arm_v4_fallback(sock, address, seconds=None):
+    """After an IPv6 answer went out on `sock`: unless a data connection comes first, end this try and switch the
+    send-back to IPv4 V4_FALLBACK_SECONDS after the first such answer (see V4_FALLBACK). Returns the timer, or None."""
+    if V4_FALLBACK["on"] or ADDRESS_PINNED or os.environ.get("DT_NO_V4_FALLBACK") == "1":
+        return None
+    now = time.monotonic()
+    if V4_FALLBACK["since"] is None:
+        V4_FALLBACK["since"] = now
+    stamp = V4_FALLBACK["since"]
+    wait = seconds if seconds is not None else V4_FALLBACK_SECONDS
+    timer = threading.Timer(max(0.0, stamp + wait - now), v4_fallback_due, args=(sock, address, stamp, wait))
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
+def v4_fallback_due(sock, address, stamp, seconds):
+    if V4_FALLBACK["on"] or V4_FALLBACK["since"] != stamp:
+        return                          # a data connection came, or the switch was already made
+    ipv4 = control_ipv4(sock)
+    event = {"issue": "ipv6_stall", "advertised": address_kind(address), "seconds": int(seconds),
+             "to": "ipv4" if ipv4 else None}
+    if ipv4 is None:
+        V4_FALLBACK["since"] = None     # nothing to switch to: say it once per stall, keep waiting
+        print("[fallback] " + json.dumps(event), flush=True)
+        print(f"[compat] no data connection {int(seconds)} s after the IPv6 answer, and the PS5 did not reach this PC "
+              "over IPv4, so there is no IPv4 data address to switch to", flush=True)
+        return
+    V4_FALLBACK.update(on=True, address=ipv4, since=None)
+    print("[fallback] " + json.dumps(event), flush=True)
+    print(f"[compat] no data connection {int(seconds)} s after the IPv6 answer: this try ends, and the next answer "
+          "gives this PC's IPv4 data address", flush=True)
+    try:
+        sock.shutdown(socket.SHUT_RDWR)  # the try ends: the PS5 asks again (or the player picks Wockstar again)
+    except OSError:
+        pass
 
 
 def watch_data_connection(address, seconds=None):
@@ -734,6 +911,7 @@ def data_server(listener, oracle_host, oracle_port):
             raise
         DATA_SEEN.add(address[0])        # a data connection opened: this console works, leave it on link-local (#56)
         DATA_REACHED["connections"] += 1
+        V4_FALLBACK["since"] = None      # and the IPv4 fallback's wait is over
         try:
             reached = note_data_reached(client.getsockname()[0])
         except OSError:

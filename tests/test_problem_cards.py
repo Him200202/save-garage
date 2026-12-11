@@ -2,7 +2,7 @@
 fix it as numbered steps, a fix button where one exists, and the raw text under Show details with Copy details. These
 tests run the page's own mapping under Node: the PS5's answers named from the details (0x8002000d, 0x11, 0x17), every
 code the page knows and every code the save path refuses with get a card with steps, unknown codes get a helpful
-generic one, the fix is the action that failed, and every text of the cards is in all 12 languages."""
+generic one, the fix is the action that failed, and every text of the cards is in all 13 languages."""
 import json
 from pathlib import Path
 import re
@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / 'ui' / 'app.js').read_text('utf-8')
@@ -42,7 +43,7 @@ MODULE = between(JS, '  // GarlicSaves limits the jobs it takes', '  const IPV4_
 
 def node(body):
     script = STUBS + MODULE + '\n' + body
-    out = subprocess.run(['node', '-e', script], capture_output=True, text=True)
+    out = nodescript.run(['node', '-e', script], capture_output=True, text=True)
     if out.returncode:
         raise AssertionError(out.stderr[-2000:])
     return json.loads(out.stdout)
@@ -254,7 +255,7 @@ class EveryTextInEveryLanguage(unittest.TestCase):
     def test_every_card_text_in_every_language(self):
         texts = card_texts()
         self.assertGreater(len(texts), 150)
-        self.assertEqual(len(LANGS), 12)
+        self.assertEqual(len(LANGS), 13)
         missing = {code: [t for t in texts if not d.get(t)] for code, d in LANGS.items()}
         self.assertEqual({c: m for c, m in missing.items() if m}, {})
         for code, d in LANGS.items():

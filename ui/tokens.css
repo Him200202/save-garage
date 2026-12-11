@@ -2,7 +2,7 @@
    One file for the app (save-garage/ui) and the website (savegarage.dev). Copy this file together with fonts/ and keep
    them side by side: the @font-face URLs below are relative to this file.
 
-   The idea in one line (Wockstar reskin of Save Garage 1.56.0): pitch black surfaces, one red light (#E30613)
+   The idea in one line (Wockstar reskin of Save Garage 1.58.0): pitch black surfaces, one red light (#E30613)
    that means "act" or "this is yours", cool character colours for data, road signs for risk, and neon tubes that are
    visibly unlit glass until something is selected, active or edited. See SYSTEM.md for the rules behind every value.
    Primitives were remapped black/red/white; the semantic roles below are unchanged, so every screen keeps its layout.

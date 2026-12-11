@@ -355,7 +355,8 @@ class SendTime(unittest.TestCase):
                 patch.object(app, 'encrypt_slot', side_effect=AssertionError('no encrypt at Save edits')):
             for _ in range(3):
                 app.job_patch(self.slot['file'], {'items': {}})
-        self.assertEqual(checked, [self.slot['file']] * 3)          # the local checks run each time
+        # the local checks run each time, on the copy made beside the folder before it takes its place (1.57.0, #276)
+        self.assertEqual(checked, ['.%s.part' % self.slot['file']] * 3)
         self.assertTrue(app.encrypt_pending_path(self.sess, self.slot['file']).is_file())
         self.assertTrue(self.slot['modified'] and app.STATE['readyToUpload'])
         self.assertIs(self.slot['cloudRisk'], False)
@@ -450,7 +451,8 @@ class Limits(unittest.TestCase):
         self.restart(600)
         got = self.store().load()
         self.assertAlmostEqual(got['limited'] - self.mono[0], 3000, delta=0.2)
-        self.assertEqual(oct(self.path.stat().st_mode & 0o777), '0o600')
+        if os.name != 'nt':                 # Windows has no POSIX file mode (GitHub #280)
+            self.assertEqual(oct(self.path.stat().st_mode & 0o777), '0o600')
         self.assertEqual(set(json.loads(self.path.read_text())), {'limited'})   # times only
 
     def test_one_that_ended_is_gone(self):
@@ -615,7 +617,7 @@ class Page(unittest.TestCase):
 
     def test_the_page_says_a_save_is_being_decrypted_and_asks_for_it(self):
         self.assertIn("loading('Decrypting this save…')", self.JS)
-        self.assertIn("api('/api/decrypt-slot', {file, selectionId: S.state.selectionId})", self.JS)
+        self.assertIn("api('/api/decrypt-slot', {file, selectionId: S.state.selectionId, retry})", self.JS)
         click = self.JS[self.JS.index("    if (a === 'slot') {"):]
         self.assertIn('decryptSlot(S.slot)', click[:click.index('\n')])
         after_edit = self.JS[self.JS.index('  async function afterEdit() {'):]
@@ -630,14 +632,14 @@ class Page(unittest.TestCase):
     def test_send_back_steps(self):
         self.assertIn("upload: ['encrypting', 'preparing',", self.JS)
         self.assertIn("patch: ['patching', 'ready_to_upload']", self.JS)
-        self.assertIn("job.kind === 'upload' && !job.encrypts", self.JS)
+        self.assertIn("['upload', 'send-prep'].includes(job.kind) && !job.encrypts", self.JS)   # 1.57.0: and the prep (encfirst-157)
 
     def test_new_words_in_every_language(self):
         for w, js in zip(self.WORDS, ('Decrypting this save…', '1 save isn’t decrypted yet, so it wasn’t checked.',
                                       '${nf.format(r.waiting)} saves aren’t decrypted yet, so they weren’t checked.',
                                       'Open a save to decrypt it.')):
             self.assertIn(js, self.JS)                              # the page's words (the numbers are {0} in the tables)
-        for lang in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN'):
+        for lang in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr'):
             table = json.loads((ROOT / 'ui' / 'i18n' / (lang + '.json')).read_text('utf-8'))
             for w in self.WORDS:
                 self.assertIn(w, table, (lang, w))
@@ -735,7 +737,8 @@ class KeyPage(unittest.TestCase):
              'Don’t delete your PS5 save yet.', 'Try again in a few minutes.', 'Your edits are safe in Wockstar.',
              'Wockstar asks GarlicSaves again in {0} s.', 'Wockstar asks GarlicSaves again in {0} min {1} s.',
              'Checking GarlicSaves…', 'Wait a few minutes.',
-             'GarlicSaves is busy right now, so Wockstar didn’t start the transfer.')
+             # 03-smart-line.md: the send-back not started, in the clearer words (busy, not down; nothing was sent)
+             'GarlicSaves is too busy to give transfer keys right now, so Wockstar didn’t start the send-back and nothing was sent. Keep the save on your PS5 for now: your edits are safe in Wockstar.')
 
     def test_the_send_back_step_checks_before_it_says_to_delete(self):
         view = self.JS[self.JS.index('  function viewSend() {'):]
@@ -743,11 +746,12 @@ class KeyPage(unittest.TestCase):
         at_delete = view.index("'Delete the GTA VI save on the PS5.'")
         self.assertIn('keyBlock(st) || !S.keyCheck?.done', view[:at_delete])     # nothing about deleting until checked
         self.assertIn("api('/api/key-check')", self.JS)
-        self.assertIn("&& !keyBlock(st) ? '' : 'disabled'", view)             # Send stays off while the keys can't come
+        self.assertIn("data-act=\"upload\" ${sendReady(st) ? '' : 'disabled'}", view)   # Send stays off while the keys can't come
+        self.assertIn("S.sendSafe && !running() && !keyBlock(st);", self.JS)   # (sendReady, 1.57.0: also the safety notice ticked)
         self.assertIn('keyBusyCard(keyBlock(st), true)', view)                # the pause during a send-back, with its time
 
     def test_words_in_every_language(self):
-        for lang in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN'):
+        for lang in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr'):
             table = json.loads((ROOT / 'ui' / 'i18n' / (lang + '.json')).read_text('utf-8'))
             for w in self.WORDS:
                 self.assertIn(w, table, (lang, w))

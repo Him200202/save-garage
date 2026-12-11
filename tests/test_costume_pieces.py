@@ -28,6 +28,7 @@ import outfits as O
 import savedit
 import test_outfits as T
 import tryonpieces as P
+import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = (ROOT / 'ui' / 'app.js').read_text('utf-8')
@@ -62,11 +63,15 @@ class Pieces(unittest.TestCase):
         self.assertGreaterEqual(sum(1 for p in P.PIECES if p['who'] == 'lucia'), 15)
         for p in P.PIECES:
             with self.subTest(p['id']):
-                self.assertEqual(items.TRY_ON[p['id']], dict({'who': p['who'], 'cat': p['cat'], 'words': p['words']},
-                                                             **({'sub': p['sub']} if p['sub'] else {})))   # the bags: 'sub'
+                if not p['offered']:                                            # 1.57.0: Vicki's boots (GitHub #263)
+                    self.assertNotIn(p['id'], items.TRY_ON)
+                else:
+                    self.assertEqual(items.TRY_ON[p['id']], dict({'who': p['who'], 'cat': p['cat'], 'words': p['words']},
+                                                                 **({'sub': p['sub']} if p['sub'] else {})))   # the bags: 'sub'
                 self.assertIn('_%s_' % BODY[p['who']], p['drawable'])           # made for that character's body
                 self.assertIn('_%s_' % BODY[p['who']], p['model'] + '_')
-                self.assertIn(p['cat'], ('full', 'tops', 'bottoms', 'shoes', 'hats', 'glasses', 'under', 'other'))
+                self.assertIn(p['cat'], ('full', 'tops', 'bottoms', 'shoes', 'hats', 'glasses', 'under', 'other',
+                                         'jewellery'))                       # 1.57.0: neckwear, watches, necklaces
                 self.assertIn(p['state'], (P.BASE, P.LACED))
         self.assertIn('c98f25b5', items.TRY_ON)                                   # the 1.53.1 suit stays
 
@@ -102,8 +107,14 @@ class Pieces(unittest.TestCase):
                 self.assertIn(p['id'], f['items'])
                 g = garments.info(p['id'])
                 self.assertEqual((g['label'], g['who'], g['inCatalogue']), (p['name'], [p['who']], False))
-                self.assertIn('may not stay on', g['note'])
-                self.assertIn('a PS5 dropped it' if p['dropped'] else 'other characters only', g['note'])   # 1.55.0 masks
+                if not p['offered']:                                            # 1.57.0: no longer offered (#263)
+                    self.assertIn(P.NOT_SHOWN_NOTE, g['note'])
+                elif p['noshow']:                                               # 1.57.0: refused, not shown (#297)
+                    self.assertIn(P.NO_SHOW_NOTE, g['note'])
+                    self.assertIn('Doesn’t show on Xbox (player test)', g['note'])
+                else:
+                    self.assertIn('may not stay on', g['note'])
+                    self.assertIn('a PS5 dropped it' if p['dropped'] else 'other characters only', g['note'])   # 1.55.0 masks
                 for s in (g['note'], p['name'], *p['words']):
                     self.assertNotIn('—', s)
         # the Mascot costume's other colours join its families
@@ -128,6 +139,11 @@ class Edit(unittest.TestCase):
             kits = [[p['id'], p['state']]]
             with self.subTest(p['id']):
                 pieces = lambda who, allow: X.check_pieces(self.b, edit(who, kits, allow)['outfitEditor'])[who][EMPTY][p['id']]  # noqa: E731
+                if p['noshow']:                                                 # 1.57.0 (#297): refused, the allow or not
+                    self.assertEqual(pieces(p['who'], None), ['not_shown'])
+                    self.assertEqual(pieces(p['who'], True), ['not_shown'])
+                    self.assertEqual(pieces(OTHER[p['who']], True), ['not_compatible'])
+                    continue
                 self.assertEqual(pieces(p['who'], None), ['unverified_garment'])
                 self.assertEqual(pieces(p['who'], True), ['unwritten_garment'])
                 self.assertEqual(pieces(OTHER[p['who']], True), ['not_compatible'])
@@ -202,7 +218,7 @@ class Search(unittest.TestCase):
                   "for (const q of qs) { const m = S.compile(q, {partial: true}); "
                   "out[q] = Object.entries(docs).filter(([, t]) => m.full(m.test(S.prep(t)))).map(([h]) => h); }\n"
                   "console.log(JSON.stringify(out));")
-        r = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
+        r = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout)
         for q, h in queries.items():
@@ -215,7 +231,7 @@ class Search(unittest.TestCase):
         script = ("const T = s => s; const HELP = [['connect', 'Connecting and pairing', 'console', 0, [['x', 'x', '']]]];\n" + src +
                   "\nconst top = q => findResults(q).slice(0, 4).map(e => e.t);\n"
                   "console.log(JSON.stringify(Object.fromEntries(['furry', 'mascot', 'onesie', 'costume', 'animal costume', 'werewolf'].map(q => [q, top(q)]))));")
-        r = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
+        r = nodescript.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout)
         for q, res in got.items():
@@ -238,7 +254,7 @@ class Page(unittest.TestCase):
         self.assertIn("find: 'Costume looks'", APP)
 
     def test_new_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 12)
+        self.assertEqual(len(LANGS), 13)
         texts = ({LINES['lucia'], 'Costume looks', M.COMBOS['try_on']['note'], M.COMBOS['mascot_head']['note']}
                  | {lk['title'] for lk in COSTUME}
                  | {f'Furry, mascot and animal costumes and a few uniforms for {w}. Most use pieces only other characters wear '

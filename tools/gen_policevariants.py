@@ -34,8 +34,8 @@ THE GAME'S POLICE AND EMERGENCY CONFIGURATIONS (1.50.0, from the game's vehicle 
   * the police and emergency models (POLICE_MODELS of garagepolice, the models with a <model>_police_spec, and the
     ambulances and fire trucks, EMERGENCY_MODELS), not the work vehicles whose every configuration has an amber beacon
     (tow trucks, forklifts, airport tugs, cranes and the like: those configurations are the model's normal ones);
-  * only models the Garage can build a police look for: a garage holds them (not Aircraft or Watercraft) and Save
-    Garage has a record of the model under its <model>_base_spec (garagestock or garagedata, the donor records), which
+  * only models the Garage can build a police look for: a garage holds them (not Aircraft or Watercraft) and Wockstar
+    has a record of the model under its <model>_base_spec (garagestock or garagedata, the donor records), which
     gives the spec, item and rows the police look writes. The rest are listed as left out, with why;
   * one entry per part list: a configuration with the same parts as one before it, as the model's stock build (the
     plain car the Garage already adds), or as a standout above (the three Law & Order cars are configurations too: the
