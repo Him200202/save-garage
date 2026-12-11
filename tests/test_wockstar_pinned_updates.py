@@ -355,6 +355,40 @@ class ShippedPiecesTests(unittest.TestCase):
             self.assertEqual(bad.returncode, 1)
             self.assertIn('pinned', bad.stdout)
 
+    def test_packaging_helper_and_no_inline_python_in_the_bat(self):
+        # Run 48881996503: cmd.exe quoting mangled an inline `python -c`
+        # regex in the .bat so it matched nothing on Windows. The .bat may
+        # only call the helper file with quoted paths.
+        bat = (ROOT / 'scripts' / 'package_windows_app.bat').read_text()
+        self.assertIsNone(re.search(r'(?m)^python -c ', bat))
+        self.assertEqual(len(re.findall(r'(?m)^python ".*package_windows_app\.py" ', bat)), 2)
+        helper = [sys.executable, str(ROOT / 'scripts' / 'package_windows_app.py')]
+        seed = ROOT / 'pinned' / updater.PINNED_ZIP
+
+        def run(*args):
+            return subprocess.run(helper + [str(a) for a in args],
+                                  capture_output=True, text=True)
+        ok = run('check-pinned', seed, updater.PINNED_ZIP_SHA256)
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn(updater.PINNED_ZIP_SHA256, ok.stdout)
+        wrong = run('check-pinned', seed, '0' * 64)
+        self.assertEqual(wrong.returncode, 2, wrong.stdout + wrong.stderr)
+        missing = run('check-pinned', seed.with_name('nope.zip'), updater.PINNED_ZIP_SHA256)
+        self.assertEqual(missing.returncode, 1)
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / 'build.json'
+            made = run('write-build-json', ROOT / 'engine' / 'app.py', out, '1.58.0')
+            self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+            self.assertEqual(out.read_text(), json.dumps(
+                {'flavour': 'windows-app', 'version': '1.58.0',
+                 'wockstar': True, 'shellMin': '1.58.0'}))
+            blank = Path(td) / 'app.py'
+            blank.write_text('# no version here\n')
+            out.unlink()
+            refused = run('write-build-json', blank, out, '1.58.0')
+            self.assertEqual(refused.returncode, 1)
+            self.assertFalse(out.exists())   # fail-closed: nothing written
+
     def test_upstream_detector_only_opens_an_issue(self):
         y = (ROOT / '.github/workflows/upstream-release-check.yml').read_text()
         self.assertIn('issues: write', y)

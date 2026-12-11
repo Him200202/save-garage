@@ -49,12 +49,19 @@ rem Python, not PowerShell: powershell.exe on the GitHub runner could not
 rem load its own modules (Get-FileHash CommandNotFound, run 48880844421),
 rem and python is already required by scripts\build_windows.bat, which
 rem must run before this file. Exit 2 = hash mismatch, 1 = check failed.
+rem A helper FILE, never inline python -c: cmd.exe quoting (caret escapes,
+rem no backslash-escaped quotes) mangled the inline build.json regex so it
+rem matched nothing on the runner (run 48881996503). Only quoted paths here.
 where python >nul 2>nul
 if errorlevel 1 (
   echo python not found: it is needed to build the engine and to check the pinned 1.55.0
   exit /b 1
 )
-python -c "import hashlib,sys; h=hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest(); print('pinned 1.55.0 sha256',h); sys.exit(0 if h==sys.argv[2] else 2)" "%PINNED%" "%PINNED_SHA256%"
+if not exist "%ROOT%\scripts\package_windows_app.py" (
+  echo scripts\package_windows_app.py is missing
+  exit /b 1
+)
+python "%ROOT%\scripts\package_windows_app.py" check-pinned "%PINNED%" "%PINNED_SHA256%"
 if errorlevel 2 (
   echo pinned 1.55.0 engine hash is wrong: it must be the exact 1.55.0 bytes
   exit /b 1
@@ -71,7 +78,7 @@ if errorlevel 1 (
 )
 rem build.json: the marker engine/updater.py reads to self-update this app
 rem (flavour windows-app, wockstar true, shellMin). Version comes from engine\app.py.
-python -c "import json,re,sys; from pathlib import Path; v=re.search(r\"^VERSION = '([^']+)'\",Path(sys.argv[1]).read_text(encoding='utf-8'),re.M).group(1); Path(sys.argv[2]).write_text(json.dumps({'flavour':'windows-app','version':v,'wockstar':True,'shellMin':'1.58.0'}),encoding='utf-8')" "%ROOT%\engine\app.py" "%DIST%\build.json"
+python "%ROOT%\scripts\package_windows_app.py" write-build-json "%ROOT%\engine\app.py" "%DIST%\build.json" "1.58.0"
 if errorlevel 1 (
   echo build.json could not be written
   exit /b 1

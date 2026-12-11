@@ -124,7 +124,7 @@ jobs:
         run: |
           import hashlib, os, re, sys, zipfile
           from pathlib import Path
-          version = re.search(r"^VERSION = '([^']+)'", Path("engine/app.py").read_text(), re.M).group(1)
+          version = re.search(r"^VERSION = '([^']+)'", Path("engine/app.py").read_text(encoding="utf-8"), re.M).group(1)
           print("version", version)
           src = Path("build_out/dist/Wockstar")
           if not src.is_dir():
@@ -153,7 +153,7 @@ jobs:
           from pathlib import Path
           PINNED = "2ff39d7fb6f3a64fa98d56b2cc44ae564f25af7b0b2b891dc17037f11ba35d50"
           bad = []
-          version = re.search(r"^VERSION = '([^']+)'", Path("engine/app.py").read_text(), re.M).group(1)
+          version = re.search(r"^VERSION = '([^']+)'", Path("engine/app.py").read_text(encoding="utf-8"), re.M).group(1)
           ref = os.environ.get("GITHUB_REF", "")
           if ref.startswith("refs/tags/v") and ref != "refs/tags/v" + version:
               bad.append(f"tag {ref} does not match engine VERSION {version}")
@@ -162,7 +162,7 @@ jobs:
           if zips != [name]:
               bad.append(f"release zips are {zips}, the updater only looks for {name}")
           sums = Path("build_out/release/SHA256SUMS.txt")
-          if not sums.is_file() or name not in sums.read_text():
+          if not sums.is_file() or name not in sums.read_text(encoding="utf-8"):
               bad.append("SHA256SUMS.txt is missing or does not name the app zip")
           if not bad:
               with zipfile.ZipFile(Path("build_out/release") / name) as z:
@@ -178,9 +178,9 @@ jobs:
                   if "Wockstar/build.json" in names:
                       build = json.loads(z.read("Wockstar/build.json"))
                       shell = re.search(r'Version = "([0-9.]+)"',
-                                        Path("desktop/WockstarShell/Program.cs").read_text()).group(1)
+                                        Path("desktop/WockstarShell/Program.cs").read_text(encoding="utf-8")).group(1)
                       csproj = re.search(r"<Version>([0-9.]+)</Version>",
-                                         Path("desktop/WockstarShell/WockstarShell.csproj").read_text()).group(1)
+                                         Path("desktop/WockstarShell/WockstarShell.csproj").read_text(encoding="utf-8")).group(1)
                       if build.get("flavour") != "windows-app" or build.get("version") != version \
                               or build.get("wockstar") is not True:
                           bad.append(f"build.json is {build}, not the windows-app build of {version}")
