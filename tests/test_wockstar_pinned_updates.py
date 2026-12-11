@@ -326,6 +326,8 @@ class ShippedPiecesTests(unittest.TestCase):
             td = Path(td)
             (td / 'engine').mkdir()
             (td / 'engine' / 'app.py').write_text("VERSION = '1.58.0'\n")
+            for mod in ('updater.py', 'ed25519.py'):   # the gate runs the REAL parse_sums
+                shutil.copy(ROOT / 'engine' / mod, td / 'engine' / mod)
             shutil.copytree(ROOT / 'desktop', td / 'desktop')
             rel = td / 'build_out' / 'release'
             rel.mkdir(parents=True)
@@ -342,18 +344,88 @@ class ShippedPiecesTests(unittest.TestCase):
                     if pinned:
                         z.write(ROOT / 'pinned' / updater.PINNED_ZIP,
                                 'Wockstar/pinned/' + updater.PINNED_ZIP)
-                (rel / 'SHA256SUMS.txt').write_text('%s  %s\n' % ('a' * 64, name))
+                digest = hashlib.sha256((rel / name).read_bytes()).hexdigest()
+                (rel / 'SHA256SUMS.txt').write_bytes(('%s  %s\n' % (digest, name)).encode('ascii'))
+                return digest
 
             def gate():
                 return subprocess.run([sys.executable, '-c', script], cwd=td, capture_output=True,
                                       text=True, env=dict(os.environ, GITHUB_REF='refs/tags/v1.58.0'))
-            make(pinned=True)
+            digest = make(pinned=True)
             ok = gate()
             self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            # The first 1.58.0 release: CRLF sums from a Windows text write.
+            # The updater tolerates it now, but CI must still refuse to ship it.
+            (rel / 'SHA256SUMS.txt').write_bytes(('%s  %s\r\n' % (digest, name)).encode('ascii'))
+            crlf = gate()
+            self.assertEqual(crlf.returncode, 1, crlf.stdout + crlf.stderr)
+            self.assertIn('LF-only', crlf.stdout)
+            (rel / 'SHA256SUMS.txt').write_bytes(('%s  %s\n' % ('a' * 64, name)).encode('ascii'))
+            wrong = gate()
+            self.assertEqual(wrong.returncode, 1, wrong.stdout + wrong.stderr)
+            self.assertIn('real SHA-256', wrong.stdout)
+            (rel / 'SHA256SUMS.txt').write_bytes(b'not a sums line\n')
+            junk = gate()
+            self.assertEqual(junk.returncode, 1, junk.stdout + junk.stderr)
+            self.assertIn('parse_sums refuses', junk.stdout)
             make(pinned=False)
             bad = gate()
             self.assertEqual(bad.returncode, 1)
             self.assertIn('pinned', bad.stdout)
+
+    def test_parse_sums_crlf_tolerated_nothing_else_loosened(self):
+        name = 'Wockstar-1.58.0-windows-x64-app.zip'
+        line = '%s  %s' % ('a' * 64, name)
+        want = ('1.58.0', {name: 'a' * 64})
+        self.assertEqual(updater.parse_sums((line + '\n').encode()), want)
+        self.assertEqual(updater.parse_sums((line + '\r\n').encode()), want)   # the shipped bug
+        two = line + '\r\n' + '%s  Wockstar-1.58.0-macos.zip\r\n' % ('b' * 64)
+        self.assertEqual(updater.parse_sums(two.encode())[0], '1.58.0')
+        for bad in (line + '\r',                       # lone CR
+                    line + '\r\r\n',                   # CR before CRLF
+                    line + ' \n',                      # trailing space
+                    line.upper().replace('WOCKSTAR', 'Wockstar') + '\n',   # upper-case hash
+                    '%s  %s\n' % ('a' * 63, name),      # short hash
+                    '%s  SaveGarage-1.58.0-windows-x64.zip\n' % ('a' * 64),
+                    '%s  Wockstar-1.58-windows-x64-app.zip\n' % ('a' * 64),
+                    line + '\n' + '%s  Wockstar-1.59.0-macos.zip\n' % ('b' * 64),  # two versions
+                    line + '\n' + line + '\n',            # duplicate
+                    '', '\n', line + '\n\n'):
+            with self.assertRaises(updater.UpdateError, msg=repr(bad)):
+                updater.parse_sums(bad.encode())
+
+    def test_workflow_sums_step_writes_lf_only_bytes(self):
+        y = (ROOT / '.github/workflows/build-windows-exe.yml').read_text()
+        # On Linux a text write is LF too, so pin the bytes write itself:
+        # write_text on the Windows runner is exactly what shipped CRLF.
+        self.assertIn('write_bytes(f"{digest}  {name}\\n".encode("ascii"))', y)
+        self.assertNotIn('SHA256SUMS.txt").write_text', y)
+        lines = y.splitlines()
+        start = next(i for i, l in enumerate(lines)
+                     if l.strip().startswith('import hashlib, os, re, sys, zipfile'))
+        block = []
+        for l in lines[start:]:
+            if l.strip() and not l.startswith(' ' * 10):
+                break
+            block.append(l[10:] if l.strip() else '')
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            (td / 'engine').mkdir()
+            (td / 'engine' / 'app.py').write_text("VERSION = '1.58.0'\n")
+            src = td / 'build_out' / 'dist' / 'Wockstar'
+            src.mkdir(parents=True)
+            (src / 'Wockstar.exe').write_bytes(b'MZ-shell')
+            env = td / 'github_env.txt'
+            ran = subprocess.run([sys.executable, '-c', '\n'.join(block)], cwd=td,
+                                 capture_output=True, text=True,
+                                 env=dict(os.environ, GITHUB_ENV=str(env)))
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            data = (td / 'build_out' / 'release' / 'SHA256SUMS.txt').read_bytes()
+            self.assertNotIn(b'\r', data)
+            self.assertTrue(data.endswith(b'\n'))
+            name = 'Wockstar-1.58.0-windows-x64-app.zip'
+            digest = hashlib.sha256((td / 'build_out' / 'release' / name).read_bytes()).hexdigest()
+            self.assertEqual(updater.parse_sums(data), ('1.58.0', {name: digest}))
 
     def test_packaging_helper_and_no_inline_python_in_the_bat(self):
         # Run 48881996503: cmd.exe quoting mangled an inline `python -c`

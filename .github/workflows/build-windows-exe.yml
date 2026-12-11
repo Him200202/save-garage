@@ -137,9 +137,12 @@ jobs:
                   if p.is_file():
                       z.write(p, "Wockstar/" + p.relative_to(src).as_posix())
           digest = hashlib.sha256((rel / name).read_bytes()).hexdigest()
-          (rel / "SHA256SUMS.txt").write_text(f"{digest}  {name}\n")
+          # Bytes, never write_text: on Windows a text write turns \n into
+          # \r\n, which the first 1.58.0 sums shipped and the updater of
+          # the day refused. The signed list is LF-only, always.
+          (rel / "SHA256SUMS.txt").write_bytes(f"{digest}  {name}\n".encode("ascii"))
           print(digest, name)
-          with open(os.environ["GITHUB_ENV"], "a") as f:
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8", newline="\n") as f:
               f.write(f"WOCKSTAR_VERSION={version}\n")
 
       # The layout gate: an installed Wockstar only ever updates from an asset
@@ -162,8 +165,28 @@ jobs:
           if zips != [name]:
               bad.append(f"release zips are {zips}, the updater only looks for {name}")
           sums = Path("build_out/release/SHA256SUMS.txt")
-          if not sums.is_file() or name not in sums.read_text(encoding="utf-8"):
-              bad.append("SHA256SUMS.txt is missing or does not name the app zip")
+          if not sums.is_file():
+              bad.append("SHA256SUMS.txt is missing")
+          else:
+              # The REAL updater parser, not a look-alike: the first 1.58.0
+              # sums ended CRLF (a Windows text write) and only signing
+              # caught it. LF-only is asserted too, so the release stays
+              # canonical even though the updater now tolerates CRLF, and
+              # the listed hash must be the zip that is actually here.
+              data = sums.read_bytes()
+              if b"\r" in data:
+                  bad.append("SHA256SUMS.txt is not LF-only (it carries CR bytes)")
+              sys.path.insert(0, "engine")
+              import updater
+              try:
+                  listed_version, listed = updater.parse_sums(data)
+              except updater.UpdateError as e:
+                  bad.append(f"engine/updater.py parse_sums refuses SHA256SUMS.txt: {e}")
+              else:
+                  zip_path = Path("build_out/release") / name
+                  digest = hashlib.sha256(zip_path.read_bytes()).hexdigest() if zip_path.is_file() else None
+                  if listed_version != version or listed != {name: digest}:
+                      bad.append(f"SHA256SUMS.txt lists {listed_version} {listed}, not exactly {name} at its real SHA-256 {digest}")
           if not bad:
               with zipfile.ZipFile(Path("build_out/release") / name) as z:
                   names = [i.filename for i in z.infolist() if not i.is_dir()]

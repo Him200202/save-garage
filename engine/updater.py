@@ -629,12 +629,14 @@ def latest_release(fetch, source):
 
 def parse_sums(data):
     """SHA256SUMS.txt as (version, {file name: sha256}). Every name must be Wockstar-<version>-... with the one
-    version. UpdateError('bad_version') for anything else."""
+    version. UpdateError('bad_version') for anything else. CRLF line ends are tolerated (a Windows text
+    write made the first 1.58.0 sums that way, and the signature is checked over the exact bytes before
+    this ever runs); nothing else is loosened -- a lone CR, a bad name, hash or version is still refused."""
     try:
         text = data.decode('ascii')
     except UnicodeDecodeError:
         raise UpdateError('bad_version', 'SHA256SUMS.txt is not plain text')
-    lines = text.split('\n')
+    lines = text.replace('\r\n', '\n').split('\n')
     if lines and lines[-1] == '':
         lines.pop()
     out, versions = {}, set()

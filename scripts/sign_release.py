@@ -52,7 +52,7 @@ def keygen(path):
     os.chmod(path.parent, 0o700)
     seed = secrets.token_bytes(32)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)      # never replaces a key that exists
-    with os.fdopen(fd, 'w') as f:
+    with os.fdopen(fd, 'w', newline='\n') as f:
         f.write(pem('PRIVATE KEY', PKCS8 + seed))
     os.chmod(path, 0o600)
     print('Made %s (mode 600). Back it up somewhere safe and private: without it no update can be signed.\n' % path)

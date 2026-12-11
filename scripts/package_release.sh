@@ -74,7 +74,7 @@ if rest:
     b['top'] = top
 else:
     b['files'] = sorted(set(os.listdir(os.path.dirname(path) or '.')) | {'build.json'})
-with open(path, 'w') as f:
+with open(path, 'w', encoding='utf-8', newline='\n') as f:
     json.dump(b, f, indent=1)
     f.write('\n')
 PY

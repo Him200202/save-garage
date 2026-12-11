@@ -52,7 +52,7 @@ def write_build_json(app_py, out, shell_min):
     build = {'flavour': 'windows-app', 'version': m.group(1),
              'wockstar': True, 'shellMin': shell_min}
     try:
-        Path(out).write_text(json.dumps(build), encoding='utf-8')
+        Path(out).write_bytes(json.dumps(build).encode('utf-8'))   # bytes: no Windows newline translation, ever
     except OSError as e:
         print('build.json could not be written: %s' % e, file=sys.stderr)
         return 1
