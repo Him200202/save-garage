@@ -45,9 +45,22 @@ if not exist "%PINNED%" (
   echo pinned 1.55.0 engine missing: %PINNED%
   exit /b 1
 )
-powershell -NoProfile -Command "if ((Get-FileHash '%PINNED%' -Algorithm SHA256).Hash.ToLower() -ne '%PINNED_SHA256%') { exit 1 }"
+rem Python, not PowerShell: powershell.exe on the GitHub runner could not
+rem load its own modules (Get-FileHash CommandNotFound, run 48880844421),
+rem and python is already required by scripts\build_windows.bat, which
+rem must run before this file. Exit 2 = hash mismatch, 1 = check failed.
+where python >nul 2>nul
 if errorlevel 1 (
+  echo python not found: it is needed to build the engine and to check the pinned 1.55.0
+  exit /b 1
+)
+python -c "import hashlib,sys; h=hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest(); print('pinned 1.55.0 sha256',h); sys.exit(0 if h==sys.argv[2] else 2)" "%PINNED%" "%PINNED_SHA256%"
+if errorlevel 2 (
   echo pinned 1.55.0 engine hash is wrong: it must be the exact 1.55.0 bytes
+  exit /b 1
+)
+if errorlevel 1 (
+  echo pinned 1.55.0 engine hash could not be checked
   exit /b 1
 )
 if not exist "%DIST%\pinned" mkdir "%DIST%\pinned"
@@ -58,7 +71,7 @@ if errorlevel 1 (
 )
 rem build.json: the marker engine/updater.py reads to self-update this app
 rem (flavour windows-app, wockstar true, shellMin). Version comes from engine\app.py.
-powershell -NoProfile -Command "$v=(Select-String -Path '%ROOT%\engine\app.py' -Pattern \"^VERSION = '([^']+)'\").Matches[0].Groups[1].Value; Set-Content -NoNewline -Path '%DIST%\build.json' -Value ('{\"flavour\": \"windows-app\", \"version\": \"' + $v + '\", \"wockstar\": true, \"shellMin\": \"1.58.0\"}')"
+python -c "import json,re,sys; from pathlib import Path; v=re.search(r\"^VERSION = '([^']+)'\",Path(sys.argv[1]).read_text(encoding='utf-8'),re.M).group(1); Path(sys.argv[2]).write_text(json.dumps({'flavour':'windows-app','version':v,'wockstar':True,'shellMin':'1.58.0'}),encoding='utf-8')" "%ROOT%\engine\app.py" "%DIST%\build.json"
 if errorlevel 1 (
   echo build.json could not be written
   exit /b 1

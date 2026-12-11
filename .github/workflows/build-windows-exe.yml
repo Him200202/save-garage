@@ -115,20 +115,32 @@ jobs:
           path: build_out/dist/Wockstar
           if-no-files-found: error
 
+      # Python, not pwsh cmdlets: Get-FileHash was CommandNotFound in
+      # powershell.exe on the runner (run 48880844421) and Compress-Archive
+      # is another loadable module; Python 3.12 is set up above, and zipfile
+      # also guarantees the forward-slash names the updater/gate expect.
       - name: Make the release zip + SHA256SUMS.txt
-        shell: pwsh
+        shell: python
         run: |
-          $version = (Select-String -Path engine/app.py -Pattern "^VERSION = '([^']+)'").Matches[0].Groups[1].Value
-          Write-Host "version $version"
-          $stage = "build_out/release-stage"
-          New-Item -ItemType Directory -Force "$stage", "build_out/release" | Out-Null
-          Copy-Item build_out/dist/Wockstar "$stage/Wockstar" -Recurse
-          $zip = "Wockstar-$version-windows-x64-app.zip"
-          Compress-Archive -Path "$stage/Wockstar" -DestinationPath "build_out/release/$zip" -Force
-          $hash = (Get-FileHash "build_out/release/$zip" -Algorithm SHA256).Hash.ToLower()
-          Set-Content -NoNewline -Path build_out/release/SHA256SUMS.txt -Value "$hash  $zip`n"
-          Get-ChildItem build_out/release
-          "WOCKSTAR_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+          import hashlib, os, re, sys, zipfile
+          from pathlib import Path
+          version = re.search(r"^VERSION = '([^']+)'", Path("engine/app.py").read_text(), re.M).group(1)
+          print("version", version)
+          src = Path("build_out/dist/Wockstar")
+          if not src.is_dir():
+              sys.exit("build_out/dist/Wockstar is missing")
+          rel = Path("build_out/release")
+          rel.mkdir(parents=True, exist_ok=True)
+          name = f"Wockstar-{version}-windows-x64-app.zip"
+          with zipfile.ZipFile(rel / name, "w", zipfile.ZIP_DEFLATED) as z:
+              for p in sorted(src.rglob("*")):
+                  if p.is_file():
+                      z.write(p, "Wockstar/" + p.relative_to(src).as_posix())
+          digest = hashlib.sha256((rel / name).read_bytes()).hexdigest()
+          (rel / "SHA256SUMS.txt").write_text(f"{digest}  {name}\n")
+          print(digest, name)
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"WOCKSTAR_VERSION={version}\n")
 
       # The layout gate: an installed Wockstar only ever updates from an asset
       # with exactly this name and shape (engine/updater.py, the shell), so a
