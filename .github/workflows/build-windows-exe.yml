@@ -18,9 +18,9 @@
 #      background (random port + one-time token, 127.0.0.1 only); see
 #      desktop/WockstarShell/README.md. The older engine-only folder is
 #      still uploaded too, as "Wockstar-windows-x64" (it opens in a browser).
-#   5. Release: tag v1.58.0 (matching engine/app.py VERSION; every later tag
+#   5. Release: tag v1.64.0 (matching engine/app.py VERSION; every later tag
 #      the same way). The workflow also makes
-#      build_out/release/Wockstar-1.58.0-windows-x64-app.zip (top folder
+#      build_out/release/Wockstar-1.64.0-windows-x64-app.zip (top folder
 #      Wockstar/: shell + engine + _internal + build.json with wockstar:true
 #      and shellMin + pinned/wockstar-1.55.0-engine.zip, the exact pinned
 #      1.55.0) and SHA256SUMS.txt, and attaches them to the GitHub Release.
