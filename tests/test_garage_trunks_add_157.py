@@ -34,7 +34,7 @@ BUFFALO6, COMET7 = J('buffalo6'), J('comet7')
 # a game-written save of the owner's with a game-made Tempesta (trunk 2) and a free garage spot
 GAME = '/home/helm/projects/gta-6-save/research_scratch/player-model/saves-1737/dec/sdimg_SAVEDATASARC0001/SARC0001'
 BAG, BILLS, COKE = '0f8b3aa4', 'faef2a6a', 'e60d02f5'
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr')
 
 
 def base_save(cars=()):
@@ -164,10 +164,10 @@ class TheTable(unittest.TestCase):
         self.assertEqual(gen.render(rev, n), text)
         self.assertEqual((ROOT / 'engine' / 'garagetrunks.py').read_text('utf-8'), text)
 
-    def test_police_looks_keep_the_tested_rows(self):
-        # a police look keeps garagedata's trunk only (the PS5-tested 1.45.0 Police Buffalo had none)
-        self.assertFalse(any(s == g.S_TRUNK for _i, s, _e in g._vehicle_child_rows(BUFFALO6, True)))
-        self.assertIn((g.TRUNK_ITEM[4], g.S_TRUNK, False), g._vehicle_child_rows(BUFFALO6))
+    def test_police_looks_get_the_models_trunk(self):
+        # 1.59.1 (POLICE TRUNKS; test_garage_police_trunks_159.py): a police look has the plain car's rows, trunk included
+        self.assertEqual(g._vehicle_child_rows(BUFFALO6, True), g._vehicle_child_rows(BUFFALO6))
+        self.assertIn((g.TRUNK_ITEM[4], g.S_TRUNK, False), g._vehicle_child_rows(BUFFALO6, True))
 
 
 class TheAdd(unittest.TestCase):
@@ -378,7 +378,8 @@ class ThePage(unittest.TestCase):
         body = js[js.index('function gaTrunks('):js.index('function gaTrunkRender(')]
         self.assertIn("selM?.trunkFrom === 'estimate'", body)
         self.assertIn('${estNote}${st.size > 0 ?', body)
-        self.assertIn('slots above to add a trunk to this vehicle.</p>${ownOffer}</div>', body)
+        # 1.60.0 (trunkmark): a model the game gives no trunk says so in that line's place
+        self.assertIn("slots above to add a trunk to this vehicle.'}</p>`}${ownOffer}</div>", body)   # trunk16: 2 to 16 with Experimental
         self.assertIn('data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${ownSize}"', body)
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is not installed')

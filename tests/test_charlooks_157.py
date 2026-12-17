@@ -28,7 +28,7 @@ import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr')
 BASE = 0x44e21c90
 LOOK, LOOK2 = 0x3db5f65a, 0x2750d0b2                       # her base look and another look the game keeps with her face
 OUTFIT = 0x9dc7a0b3                                         # a saved-outfit slot: never written
@@ -224,7 +224,8 @@ class Write(unittest.TestCase):
                 self.assertIn(tuple(k), new)
         for k in L.OWN_LOOK['lucia']['face'] + L.OWN_LOOK['lucia']['body']:
             if k not in {x for g in ('face', 'hair', 'body') for x, _ in p[g]}:
-                self.assertNotIn(k, [x for x, _ in new])
+                # 1.59.0 (jasonlook): her own skin overlays, make-up and upper-body skin stay, as the working saves keep them
+                (self.assertIn if L.keeps_own('lucia', k, p) else self.assertNotIn)(k, [x for x, _ in new])
         kept = [k for k in kits(b, 'lucia', LOOK) if L.group_of('lucia', k[0]) is None]
         self.assertEqual([k for k in new if L.group_of('lucia', k[0]) is None], kept)   # kept kits, in their order
         self.assertEqual([x for x, _ in kept], ['343c3d48', '1058a252', '49400ca6', '70dae552', '27297d1b'])
@@ -383,7 +384,7 @@ const src = js.slice(js.indexOf('  // ---- Character looks'), js.indexOf('  // -
 const store = {};
 const ctx = {
   S: {items: {f: {charLooks: R}}, wd: {}, slot: 'f'}, esc: v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])),
-  ic: n => `<i:${n}>`, T: s => s, nf: new Intl.NumberFormat('en-US'), riskTag: r => `<risk:${r}>`, EXP: false,
+  ic: n => `<i:${n}>`, T: s => s, nf: new Intl.NumberFormat('en-US'), riskTag: r => `<risk:${r}>`, isAuto: () => false, testedBadge: k => `<tested:${k}>`, sign: r => `<sign:${r}>`, EXP: false,
   WD_EXP_GO: 'Turn on Experimental options', wd3Fold: (k, s, b) => `<fold ${s}>${b}</fold>`, wd3Problem: x => `<problem ${x.title}>`,
   ERR: {}, D: {}, draftOf: f => ctx.D, mdFreeSlot: () => '9dc7a0b3', ofLeft: () => 3, slotOf: () => ({file: 'f'}), toast: (m) => { ctx.last = m; },
   wdRender() {}, $: () => null, CSS: {escape: s => s}, localStorage: {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }},
@@ -421,7 +422,7 @@ class PageRun(unittest.TestCase):
             proc = nodescript.run(['node', '-e', PAGE_JS, str(ROOT / 'ui' / 'app.js'), f], capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         r = json.loads(proc.stdout)
-        n = len([p for p in C.PRESETS if p['who'] == 'lucia'])
+        n = len([p for p in C.PRESETS if p['who'] == 'lucia']) + sum(w == 'lucia' for w, _ in L.COMMUNITY)   # 1.59.1: Nicole
         self.assertEqual((r['offButtons'], r['offDisabled'], r['onDisabled']), (n, n, 0))
         # Vicki is a look confirmed by working saves: her clothes go into the outfit she wears too (part 'outfit')
         self.assertEqual(json.loads(r['staged']), {'lucia': {'preset': 'vicki', 'parts': ['face', 'hair', 'body', 'outfit']}})
@@ -455,7 +456,7 @@ class Page(unittest.TestCase):
           'Put Jason’s own look back', 'Put Lucia’s own look back',
           'Put back the look the game gives Jason', 'Put back the look the game gives Lucia',
           'No character looks for this body yet.',
-          'After loading the save, check the face, hair and body, save in the game, load again and check them again. If anything looks wrong, put the own look back.',
+          'To see the new look in the game:', 'If anything still looks wrong, put the own look back.',
           'Pick at least one part to change.', 'Look picked. It is written when you save.',
           'The look from a community outfit file, checked piece by piece against the game’s data for this character.',
           'The game’s own disguise for Jason in a story look, made only of his own pieces.',

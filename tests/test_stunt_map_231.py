@@ -1,4 +1,4 @@
-"""Stunt jumps done in Save Garage but not on the game's map (GitHub #231, obossip-pixel, PS5, 1.56.0).
+"""Stunt jumps done in Wockstar but not on the game's map (GitHub #231, obossip-pixel, PS5, 1.56.0).
 
 The map's card for a stunt jump is its challenge with a tick box (then Top Speed and the distance record), for a base
 jump Par Time Beaten. Mark all done wrote completionstate 1, what the game writes for a jump landed without its
@@ -24,7 +24,7 @@ import savedit
 import test_stunt_counties as stunts
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr')
 ST = 'story000'
 SAVES = '/home/helm/projects/gta-6-save/research_scratch/features/saves'
 PLAYER = '/home/helm/projects/gta-6-save/saves'

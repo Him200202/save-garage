@@ -1,7 +1,7 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Save Garage 1.57.0: the Anime Akane (Discord request; dev_scratch/research/animeakane-157.md).
+"""Wockstar 1.57.0: the Anime Akane (Discord request; dev_scratch/research/animeakane-157.md).
 
-A player (dangar._.) shared the car from their own save as a Save Garage car code. CODE below is that code with only
+A player (dangar._.) shared the car from their own save as a Wockstar car code. CODE below is that code with only
 its plate changed to a neutral one (SGV  157): no account or console value is in a car code. It holds the Akane with
 OriginalPresets 06e1588a, which is the name of the Akane's configuration 5 in the game's vehicle data, and the words of
 that configuration. Its livery part 31c04842 is the anime wrap. So the car is offered as a game configuration look
@@ -205,7 +205,7 @@ class Page(unittest.TestCase):
 
     def test_translated(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 13)
+        self.assertEqual(len(files), 15)
         for f in files:
             d = json.loads(f.read_text('utf-8'))
             for t in self.TEXTS:

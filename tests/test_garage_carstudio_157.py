@@ -1,6 +1,6 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Car Editor Studio (My Mods, 1.57.0). The feature, by expcodes (github.com/expcodes/save-garage, "Save Garage: My Mods
-edition"), was ported in with permission of the GPL-3.0 licence, like Merge Cars before it.
+"""Car Editor Studio (1.57.0). The feature, from expcodes' fork (github.com/expcodes/save-garage), was ported in with
+permission of the GPL-3.0 licence, like Merge Cars before it.
 
 The studio is a full-screen editor over the Mod shop and Merge Cars: the cars on the left, the 3D view in the middle,
 the sections of the car's mod slots on the right, Undo and Redo on top. It writes nothing new: a slot pick is the Mod
@@ -15,8 +15,8 @@ Node.js on the page's own code (stEditor, stAct and their helpers, with the rest
 - every vehicle to try on (All vehicles) and its pick; the way in and out (st-enter / st-exit) keeps the tab you came from;
 - the static wiring: every st-* action rendered has a branch in stAct, both editors open the studio, the wheel zooms its
   view, the page class, its stylesheet is linked, and the two Merge Cars fixes taken from the fork (Undo keeps what is
-  already saved; a word the car already had is not recorded as put on by My Mods);
-- the credit to expcodes in the app, CREDITS.md and the stylesheet's header, and the new strings in all 13 languages."""
+  already saved; a word the car already had is not recorded as put on by the studio);
+- the credit to expcodes in the app, CREDITS.md and the stylesheet's header, and the new strings in all 14 languages."""
 import json
 import pathlib
 import re
@@ -27,7 +27,7 @@ import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UI = ROOT / 'ui' / 'app.js'
-LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr']
+LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr']
 
 SCRIPT = r"""
 const assert = require('node:assert/strict');
@@ -35,7 +35,7 @@ const js = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const take = (a, b) => js.slice(js.indexOf(a), js.indexOf(b));
 const esc = x => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const T = x => x, ic = n => `<i data-ic="${n}"></i>`, nf = new Intl.NumberFormat('en'), riskTag = () => '<span class="risk"></span>';
-const PM_BADGE = '<span class="pm-badge">My Mods</span>';
+const PM_BADGE = '';
 // 1.57.0 (studiomerge): the Mod shop's parts the studio shows now (the page's own, stubbed here)
 const ga3Problem = (w, f = '', act = '') => `<div class="ga3-problem"><p>${w}</p>${f ? `<p>How to fix it: ${f}</p>` : ''}${act}</div>`, sign = k => `<svg data-sign="${k}"></svg>`;
 const geForceCtl = (file, c, live) => c.kind === 'car' ? `<section class="ge-force"><input type="checkbox" data-act="ge-force"${live ? '' : ' disabled'}></section>` : '';
@@ -90,7 +90,7 @@ const mmKeep = () => {}, pmDropEmpty = () => {}, pmWrites = () => true, pmPreset
 const GE_GROUPS = [['wheels', 'Wheels', ['rims']], ['front', 'Front and back', ['bumper_f']]];
 // geSelect, the Mod shop's own: here it records the call and writes the pick the way it does (Experimental only)
 const geSelect = el => { selects.push([el.dataset.geSlot, el.value]); if (!EXP) return; const set = {...(draft.mods['00000001'] || {})}; set[el.dataset.geSlot] = el.value || null; draft.mods['00000001'] = set; gaRender(); };
-eval(take('  // ---- MY MODS: CAR EDITOR STUDIO', '  function geEditor(s, plan) {') + `
+eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + `
   const s = {file: 'f'};
   // sections: each slot under its group's section
   assert.equal(stSlotGroup(SLOTS[0]), 'front'); assert.equal(stCatOf('front'), 'body');
@@ -147,8 +147,8 @@ eval(take('  // ---- MY MODS: CAR EDITOR STUDIO', '  function geEditor(s, plan) 
   ST.slot = 'engine'; h = stEditor(s, {}); assert.doesNotMatch(h, /data-slot="engine" data-p=""/);
   ST.slot = ''; ST.cat = 'more'; h = stEditor(s, {});
   assert.match(h, /data-act="st-exit" data-to="merge"/); assert.match(h, /Performance/);
-  // the Car section credits expcodes
-  ST.cat = 'car'; h = stEditor(s, {}); assert.match(h, /expcodes/); assert.match(h, /Keep a backup of your save/);
+  // the Car section's note (the fork is named in Credits only, 11 Dec)
+  ST.cat = 'car'; h = stEditor(s, {}); assert.doesNotMatch(h, /expcodes|My Mods/); assert.match(h, /Keep a backup of your save/);
   // All vehicles: every model of the 3D data, by class; a pick opens it to try on
   stAct({dataset: {act: 'st-all'}});
   h = stEditor(s, {});
@@ -207,7 +207,7 @@ class StudioWiring(unittest.TestCase):
             self.assertIn('data-act="st-enter"', body)
 
     def test_page_hooks(self):
-        self.assertIn("if (v.classList.contains('st-stage')) return;", self.app)        # the wheel zooms the studio's view
+        self.assertIn("if (v.closest('.st-stage, .st-rz-host')) return;", self.app)        # the wheel zooms the studio's view
         mount = self._fn_body('geMount')
         self.assertIn("document.body.classList.toggle('st-open', stOn);", mount)
         self.assertIn("document.body.classList.remove('st-open');", self._fn_body('geClose'))
@@ -217,7 +217,9 @@ class StudioWiring(unittest.TestCase):
         self.assertIn('expcodes', css.split('*/')[0])
         self.assertIn('.st {', css)
         self.assertNotIn('mm-refresh', css)            # the fork's developer refresh button stays out
-        self.assertNotIn('.st-imp', css)               # Import 3D models is not ported
+        self.assertIn('.st-imp', css)                  # Import 3D models (expcodes' fork) is styled in the Wockstar look too
+        self.assertIn('<link rel="stylesheet" href="mm-studio-mymods.css" disabled>', (ROOT / 'ui' / 'index.html').read_text('utf-8'))
+        self.assertIn('expcodes', (ROOT / 'ui' / 'mm-studio-mymods.css').read_text('utf-8').split('*/')[0])
 
     def test_merge_cars_fixes_from_the_fork(self):
         reset = self._fn_body('geAct')
@@ -227,20 +229,20 @@ class StudioWiring(unittest.TestCase):
 
     def test_nothing_new_is_written(self):
         # a pick is geSelect's (Mod shop, Experimental only), a look is pmPreset's (Merge Cars): no new request key
-        block = self.app[self.app.index('  // ---- MY MODS: CAR EDITOR STUDIO'):self.app.index('  function geEditor(s, plan) {')]
+        block = self.app[self.app.index("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO"):self.app.index('  function geEditor(s, plan) {')]
         self.assertIn("geSelect({dataset: {geSlot: b.dataset.slot}, value: b.dataset.p || ''})", block)
         self.assertIn('pmPreset(s, car, b.dataset.id, true)', block)
         self.assertFalse('api(' in block, 'the studio makes no request of its own')
         self.assertFalse(re.search(r"'SGT\d", block), 'the fork\'s preset share codes are not ported')
 
     def test_credit(self):
-        self.assertIn('Car Editor Studio (My Mods) is a feature by expcodes (github.com/expcodes/save-garage)', self.app)
+        self.assertIn("['save-garage (fork)', 'https://github.com/expcodes/save-garage', 'expcodes',", self.app)   # 11 Dec: the in-app Credits entry is the one place
         credits = (ROOT / 'CREDITS.md').read_text('utf-8')
         self.assertEqual(credits.count('Car Editor Studio'), 2)
         self.assertIn('`ui/mm-studio.css`', credits)
 
     def test_strings_in_all_thirteen_languages(self):
-        block = self.app[self.app.index('  // ---- MY MODS: CAR EDITOR STUDIO'):self.app.index('  function geEditor(s, plan) {')]
+        block = self.app[self.app.index("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO"):self.app.index('  function geEditor(s, plan) {')]
         consts = dict(re.findall(r"const (ST_MINE|ST_NO_WRITE) = '((?:[^'\\]|\\.)*)'", block))
         new = [consts['ST_MINE'], consts['ST_NO_WRITE'], 'Open Car Editor Studio', 'Car Editor Studio', 'Close the studio',
                'Changes', 'Redo', 'Presets', 'Body', 'Lights', 'Interior', 'Performance', 'Search parts…', 'In your save',

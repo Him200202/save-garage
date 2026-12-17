@@ -8,7 +8,7 @@ The engine reads and writes codes and files with `engine/vehicleshare.py` (`POST
 `POST /api/garage/import`, and the Garage edit `"shared"`, [API.md](API.md)); `tests/test_vehicle_share.py` checks it.
 It is modelled on the [outfit share codes](outfit-share.md).
 
-Since 1.57.0 Save Garage writes **SGV2** codes ([below](#the-code-sgv2-1570)): the same car in about 12% fewer
+Since 1.57.0 Wockstar writes **SGV2** codes ([below](#the-code-sgv2-1570)): the same car in about 12% fewer
 characters, and only letters and digits. SGV1 codes still import exactly as before.
 
 ## What a shared car is
@@ -19,7 +19,7 @@ car is the part of those that makes it *that* car:
 | Field  | Meaning |
 |--------|---------|
 | model  | The record's model, 8 hex digits (`16186345` is the Chavos XS). The spec is `joaat(<model>_base_spec)`, unless `spec` says otherwise. |
-| spec   | Optional (1.58.0): `"police"` when the record is on the model's police spec (`<model>_police_spec`, one of the 24 models Save Garage has one for). Left out for the base spec, so every older code and file is a base-spec car. |
+| spec   | Optional (1.58.0): `"police"` when the record is on the model's police spec (`<model>_police_spec`, one of the 24 models Wockstar has one for). Left out for the base spec, so every older code and file is a base-spec car. |
 | preset | `OriginalPresets`, the configuration preset the car was built from; `00000000` for none. |
 | name   | The phone app's name (Scooter Bros, Rename): `NameOptions1` and `NameOptions2`, a word each from the game's 56 + 63 words (`VEH_NAME_n`, `VEH_LAST_NAME_n`; [vehiclenames.py](../engine/vehiclenames.py)), as the word's label hash, `00000000` for none. Either column can hold a word of either list ("Dragway Turbo" is two first words). |
 | plate  | The record's plate, 8 characters as they are laid out (`A-Z`, `0-9`, spaces; `"GT3  RSS"`), or the game's placeholder `"BOB  RU "` / `"BOB  RU\u0000"`: the record holds no plate and the game picks one. |
@@ -52,18 +52,18 @@ digits only, nothing a chat's markdown changes, and its length exact (no padding
 | ref | the model, against `MODELS` |
 | 1 (+ref) | 1 and the preset (against `PRESETS`), or 0 for none |
 | 1 (+7+7), 2 (+48) | the name and the plate, as SGV1 |
-| 2 and the words | as SGV1, with the build's key of kind 3 as a ref against `PRESETS`; a word against SGV1's `WORDS` followed by the set's `WORDS` (the part words added to Save Garage's data since), in SGV1's tiers |
+| 2 and the words | as SGV1, with the build's key of kind 3 as a ref against `PRESETS`; a word against SGV1's `WORDS` followed by the set's `WORDS` (the part words added to Wockstar's data since), in SGV1's tiers |
 | γ | the number of rows, then each row: |
 | 1+7, 2, 3 or 3+32 | slot: as SGV1, the suffix against SGV1's `SUFFIXES` followed by the set's |
 | | item: where the car has part words whose mod-shop item goes at this slot (`ROWITEMS`, the Mod shop's item of a part word in a slot), `0` and its place among them (one bit when there is one); else where it is the item of any of the car's part words, `10` (or `0` when the first choice had nothing) and its place among those; else `11` and a ref against SGV1's `ITEMS` followed by the set's. A choice with nothing in it isn't written |
 | 1 | equipped |
 | 1 (+γ) | 0 for a quantity of 1, or 1 and γ(quantity − 2) |
-| (1) | since 1.58.0, only for a car on its police spec: one `1` bit after the rows. A code without it (every code before 1.58.0) is a base-spec car; nothing else may follow. Save Garage 1.57.0 refuses a code with it (`share_bad_code`, bits left over) |
+| (1) | since 1.58.0, only for a car on its police spec: one `1` bit after the rows. A code without it (every code before 1.58.0) is a base-spec car; nothing else may follow. Wockstar 1.57.0 refuses a code with it (`share_bad_code`, bits left over) |
 
 A **ref** is the value's place in the table, as far as the code's table set goes (`n` entries), in as many bits as `n`
 has; the place `n` itself is the escape, followed by the value's 32 bits. The tables are in
-[sharecode2_data.py](../engine/sharecode2_data.py), built by `tools/gen_sharecode2_data.py` from Save Garage's own data,
-and are **append-only**: a later Save Garage adds entries at the end with a new table set, so a code reads the same in
+[sharecode2_data.py](../engine/sharecode2_data.py), built by `tools/gen_sharecode2_data.py` from Wockstar's own data,
+and are **append-only**: a later Wockstar adds entries at the end with a new table set, so a code reads the same in
 every later version, and one that needs a newer set is `share_version`, never read as another car. The writer uses the
 set that gives the shortest code (the oldest of equals). The builds the words are written against are not frozen, as in
 SGV1: their fingerprint guards them (`share_base_changed`).
@@ -213,8 +213,9 @@ A code or a file comes from someone else, so it never goes into a save directly:
    - `share_edition_missing`: a car of an edition (the Ultimate Edition's '72 Deviant...) on a save without that
      edition (no car and no garage of it);
    - `share_tracker`: a tracker word, the non-spawnable marker, or a tracker row;
-   - `share_wrong_part`: a body part Wockstar knows only for other models (not a rim, livery, aerial or tow hitch,
-     which the game shares between models), or a row at another model's part slot;
+   - `share_wrong_part`: a row at another model's part slot. A body part Wockstar knows only for other models
+     (Parts from other cars, the Studio's Merge) was refused here before truckcode-160; now it goes in where
+     the model has that slot and is left out where it doesn't, and the import card says how many and which slots;
    - `share_foreign_row`: a row under the car that is no car's own row: a quantity other than 1, an item or slot of
      the Wardrobe and gear catalogue (a gun, a garment, a gun part), another vehicle's item, or a trunk or registration
      row that isn't one (a trunk is a `vehicle_trunk_storage_<n>` item, not equipped; a registration is the game's
@@ -244,7 +245,7 @@ Applying the same import again with the spot it took changes nothing (the spot h
 ## Liveries and the police spec (1.58.0)
 
 Discord, 1.57.0 ("Police sultan"): a shared Police Sultan with a police livery imported, but the car didn't keep the
-livery. What Save Garage carries and writes, checked on every shareable car of three players' and the owner's saves
+livery. What Wockstar carries and writes, checked on every shareable car of three players' and the owner's saves
 (44 cars shared and read back, 19 imported into another save and shared again, identical):
 
 - A livery is one part word of the record (the Livery slot), and a code carries every part word in its order; the

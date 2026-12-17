@@ -8,7 +8,7 @@ The page writes codes and files with `ui/outfitshare.js`; the engine reads them 
 (`POST /api/outfit-editor/import`, [API.md](API.md)). Both follow this page and are tested against each other
 (`tests/test_outfit_share.py`).
 
-Since 1.57.0 Save Garage writes the shorter **SG2** codes (`SG2-L-...`, `SG2-J-...`, [below](#the-code-sg2-1570)),
+Since 1.57.0 Wockstar writes the shorter **SG2** codes (`SG2-L-...`, `SG2-J-...`, [below](#the-code-sg2-1570)),
 about half as long and only digits, capital letters and dashes. The SG1 codes of 1.52.0 to 1.56.0 still import exactly as
 before, and links to a look (`#wdx=...`) carry whichever code they were made with.
 
@@ -63,11 +63,11 @@ is changed by a chat's markdown or a phone's keyboard (no `_`, `*`, `~`). The bi
 A **ref** is the value's place in the table, as far as the code's table set goes (`n` entries), in as many bits as `n`
 has; the place `n` itself is the escape, followed by the value's 32 bits. **γ(n)** is the Elias gamma code of n + 1
 (`1` is 0, `010` is 1, `011` is 2). The tables are in [sharecode2_data.py](../engine/sharecode2_data.py) (the page's
-copy: `ui/sharecode2-data.js`), built by `tools/gen_sharecode2_data.py` from Save Garage's own data: every garment and
+copy: `ui/sharecode2-data.js`), built by `tools/gen_sharecode2_data.py` from Wockstar's own data: every garment and
 look piece the catalogue, the game's item database, the bundled and story outfits, the character looks and the hair
 data know (12,056 in set 1, so a garment costs 14 bits instead of 32), the StateNames and the outfit names. They are
-**append-only**: a later Save Garage adds entries at the end with a new table set, so every code reads the same in every
-later version, and a code that needs a newer set than this Save Garage has is `share_version`, never read wrongly. The
+**append-only**: a later Wockstar adds entries at the end with a new table set, so every code reads the same in every
+later version, and a code that needs a newer set than this Wockstar has is `share_version`, never read wrongly. The
 writer uses the set that gives the shortest code (the oldest of equals), so a code that uses nothing new still reads in
 older versions.
 
@@ -75,12 +75,12 @@ A code is read strictly: everything SG1 checks (below), no bits left but the pad
 outfit (it is written again from what was read and must come out the same). More than 1,500 characters is
 `share_too_long` (the longest SG2 code, 60 garments and StateNames no table has, is 1,331; a real outfit is 30 to 80).
 
-Lengths (characters, with the dashes) of 908 outfits from Save Garage's own data (the bundled, story and modded outfits
+Lengths (characters, with the dashes) of 908 outfits from Wockstar's own data (the bundled, story and modded outfits
 and the character looks) and of 90 outfits in players' saves:
 
 | | SG1 median | SG2 median | SG1 longest | SG2 longest |
 |---|---|---|---|---|
-| Save Garage's outfits | 66 | 38 | 193 | 111 |
+| Wockstar's outfits | 66 | 38 | 193 | 111 |
 | players' saved outfits | 78 | 46 | 417 | 279 |
 
 ## The old code (SG1, 1.52.0 to 1.56.0)

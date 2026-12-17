@@ -1,6 +1,6 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Car Editor Studio, 1.57.0 (garagefeel): HANDLING FROM OTHER CARS and the two READY-MADE PRESETS, after expcodes' My
-Mods fork (github.com/expcodes/save-garage, my-mods 2740dc0, GPL-3.0), on Save Garage's own data:
+Mods fork (github.com/expcodes/save-garage, my-mods 2740dc0, GPL-3.0), on Wockstar's own data:
 ui/studio/studio-handling.json, built by tools/gen_studiohandling.py from the game's vehicle parts library and handling
 records. Also the studio's look from the same comparison: the row notes on a second line, the lists with no name
 folded, and the car views' background picker with the studio hall (viewer3d.js garageRoom, from the fork).
@@ -18,7 +18,7 @@ Checked here:
   the car's own finish of a list it has no Mod shop slot for; tight turning as a handling option); the lists with no
   name folded under one row; the row notes on their own line;
 - the studio hall: built in code, credited, a background choice beside the 3D quality, the game's room the default;
-- the credit and the new strings in all 13 languages, with no em dash."""
+- the credit and the new strings in all 14 languages, with no em dash."""
 import json
 import os
 import pathlib
@@ -43,9 +43,9 @@ GAME = SAVES + 'A6a'                     # game-written, end of story: a parked 
 COMET = 0xf01edcde
 STEER = 'ae9699a7'
 
-PREFIX = SL.SCRIPT[:SL.SCRIPT.index("eval(take('  // ---- MY MODS: CAR EDITOR STUDIO'")]
+PREFIX = SL.SCRIPT[:SL.SCRIPT.index('eval(take("  // ---- EXPCODES\' FORK: CAR EDITOR STUDIO"')]
 SCRIPT = PREFIX + r"""
-eval(take('  // ---- MY MODS: CAR EDITOR STUDIO', '  function geEditor(s, plan) {') + `
+eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + `
   const s = {file: 'f'}, X = gaIndex();
   SD.state = 'ok';
   SD.d = {format: 'save-garage-studio-cars/1', slots: {}, names: {}, fit: {},

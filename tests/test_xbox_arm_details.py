@@ -24,6 +24,7 @@ def launch_fails(machine, returncode=1):
         (scripts / 'launch_xbox_app_broker.ps1').write_text('')
         with patch.object(native_bridge, 'os', SimpleNamespace(name='nt', environ={})), \
              patch.object(native_bridge, 'native_machine', lambda: machine), \
+             patch.object(native_bridge, 'xbox_app_installed', lambda: False), \
              patch.object(native_bridge, 'broker_command', lambda *a: ['x']), \
              patch.object(native_bridge.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=returncode)):
             try:
@@ -76,7 +77,7 @@ class Page(unittest.TestCase):
 
     def test_messages(self):
         langs = [json.loads(f.read_text('utf-8')) for f in sorted((ROOT / 'ui' / 'i18n').glob('*.json'))]
-        self.assertEqual(len(langs), 13)
+        self.assertEqual(len(langs), 15)
         for code in ('xbox_windows_arm', 'xbox_cloud_failed'):
             i = self.JS.index('    %s:\'' % code) + len(code) + 6
             text = self.JS[i:self.JS.index("'", i)]

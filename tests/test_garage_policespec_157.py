@@ -32,7 +32,7 @@ import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UI = ROOT / 'ui' / 'app.js'
 PATRIOT, BANSHEE, BISON = J('patriot3'), 0xc1e908d2, J('bison1800')
-LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr']
+LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr']
 
 
 def base_save():
@@ -116,6 +116,7 @@ eval(take('  const gaDraft =', '  // a plate as read()') + take('  function gaNe
 eval(take('  const gaCallOk =', '  const gaSlotDefault =') + take('  const gaCallWanted =', '  const GA_CALL_OFF'));
 var gaPlan = () => ({bad: []}), gaCarAt = () => ({}), gaLooseCar = () => ({}), gaSlotDefault = () => B, gaSlotFor = () => B, gaExpSaved = () => true, wdKey = () => '';
 eval(take('  function gaTidy(file)', '  const gaTagChip') + take('  function gaLooseId(v)', '  // the Dominator Buggy'));
+var PB_WAIT_TRY = ['Wait a few minutes.', 'Try again.'];   // the shared steps the problem cards in this slice use (1.59.0)
 eval(take('  const GA_PSPEC_CLASH_WHY =', '  function problemOf('));
 var norm = () => '', draftList = () => ({}), editCount = () => 0;
 eval(take('  const DRAFT_PARTS', '  const draftsFix'));

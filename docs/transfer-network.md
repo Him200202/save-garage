@@ -2,18 +2,13 @@
 
 If the command connection opens repeatedly but no data connection arrives on TCP port 1005, check that the computer and PS5 are on the same home network and that client isolation is disabled. Guest Wi-Fi may isolate devices. IPv6 must be enabled on the adapter connected to the console.
 
-On a trusted Windows home network using the Private profile, a firewall rule can allow Wockstar to receive the PS5's connections from the local subnet: its control connection on TCP port 1004 and its data on TCP port 1005. If Windows Firewall is blocking this connection, open PowerShell as administrator in the extracted Wockstar folder and run:
-
-~~~powershell
-$program = (Resolve-Path -LiteralPath '.\app\python\python.exe' -ErrorAction Stop).Path
-New-NetFirewallRule -DisplayName 'Wockstar PS5 TCP 1004-1005' -Direction Inbound -Action Allow -Program $program -Profile Private -Protocol TCP -LocalPort 1004-1005 -RemoteAddress LocalSubnet
-~~~
+On a trusted Windows home network using the Private profile, a firewall rule can allow Wockstar to receive the PS5's connections from the local subnet: its control connection on TCP port 1004 and its data on TCP port 1005. If Windows Firewall is blocking this connection, go to the Pair step and choose **Allow Wockstar through Windows Firewall** (it shows when the rules are missing): Windows asks for your permission, then Wockstar adds the rules. Or add them by hand in Windows Security, as below. Wockstar never asks you to paste a command into PowerShell or a terminal on Windows or macOS (GitHub #345).
 
 Since 1.52.0, on Windows, the Pair step reads Windows Firewall's inbound rules (read only) and, when TCP 1004-1005 or UDP 1006 isn't allowed for Wockstar on the Private profile, offers **Allow Wockstar through Windows Firewall** (experimental). Only when clicked, it runs `netsh advfirewall firewall add rule` for both rules (`Wockstar PS5 TCP 1004-1005` and `Wockstar PS5 UDP 1006`, program Wockstar's own Python or executable, profile Private, remote addresses on the local subnet) in one elevated `netsh -f` run, through PowerShell's `Start-Process -Verb RunAs`, so Windows shows its UAC prompt. It also says when the network profile is Public and when Windows Security Center lists another firewall (Avast, Norton and others).
 
 Since 1.53.0, when an enabled inbound Block rule covers those ports (on the Private profile, or on the profile a network uses now, so a Public network's block rules count while it is Public), the Pair step names each one as wf.msc shows it, with its program, ports, profile, group and where it comes from. Such a rule is often a broad one (program Any, from a security suite, a VPN, a game or group policy), so wf.msc lists nothing under Python. To turn one off by hand: Windows+R, `wf.msc`, Inbound Rules, find the rule by its name, right-click it, Disable Rule. The button **Turn off these block rules** does the same for the rules this computer controls, only when clicked: one elevated PowerShell run (UAC prompt) of `Disable-NetFirewallRule` for exactly those rules, matched by their unique Name in the persistent store. It never deletes a rule, and it leaves group-policy and MDM rules alone, saying an administrator controls them. On a Public network the player can also choose **Also allow Wockstar on Public networks** (off by default), which adds `Wockstar PS5 TCP 1004-1005 Public` and `Wockstar PS5 UDP 1006 Public` (profile Public, local subnet only). For a third-party firewall Windows Security Center lists (Avast, AVG, Norton, McAfee, Bitdefender, ESET, Kaspersky, Comodo, ZoneAlarm), the card says where in it to allow Wockstar's python.exe.
 
-Since 1.56.0, when **Allow Wockstar through Windows Firewall** can't add the rules, the card says why and what to do (`winfirewall.allow` returns a `reason`, and `manual`, the PowerShell to add both rules by hand with Wockstar's own program path in it):
+Since 1.56.0, when **Allow Wockstar through Windows Firewall** can't add the rules, the card says why and what to do (`winfirewall.allow` returns a `reason`; until GitHub #345 it also returned `manual`, a PowerShell command the card showed, which is gone: the card shows the steps in clicks):
 
 | Reason | What happened | What the card says |
 |---|---|---|
@@ -26,12 +21,9 @@ Since 1.56.0, when **Allow Wockstar through Windows Firewall** can't add the rul
 | `blocked` | The rules were added, but a block rule still wins | Turn off the block rule shown |
 | `powershell`, `folder`, `path`, `unchecked` | PowerShell couldn't start, the data folder couldn't be written, the program path has a `"`, or the status couldn't be read | Add the rules by hand, or move the folder |
 
-By hand, without a command: Windows Security, Firewall & network protection, Allow an app through firewall, Change settings, Allow another app, Browse to Wockstar's `python.exe` (the card shows its path), Add, tick Private, OK. Or in an administrator PowerShell (right-click Start, Terminal (Admin)):
+By hand, in clicks: Windows Security, Firewall & network protection, Allow an app through firewall, Change settings, Allow another app, Browse to Wockstar's `python.exe` (the card shows its path; it is in the `app\python` folder inside the folder Wockstar is installed in), Add, tick Private, OK. To set the network to Private: Settings, Network & internet, Wi-Fi or Ethernet, your network, Network profile type: Private.
 
-~~~powershell
-New-NetFirewallRule -DisplayName 'Wockstar PS5 TCP 1004-1005' -Direction Inbound -Action Allow -Program '<path to python.exe>' -Profile Private -Protocol TCP -LocalPort 1004-1005 -RemoteAddress LocalSubnet
-New-NetFirewallRule -DisplayName 'Wockstar PS5 UDP 1006' -Direction Inbound -Action Allow -Program '<path to python.exe>' -Profile Private -Protocol UDP -LocalPort 1006 -RemoteAddress LocalSubnet
-~~~
+Turn on **Network discovery** and **File and printer sharing** for that network too: Settings, Network & internet, Advanced network settings, Advanced sharing settings, then both switches under Private networks (Windows 10: Control Panel, Network and Sharing Center, Change advanced sharing settings). A player whose PS5 never listed Wockstar, even on a phone hotspot, found it was "cause i didnt have sharing on" (Discord, 1.59.5). Since 1.60.0 the Pair step's check reads whether Network discovery is on for private networks from the same inbound rules it already reads (each rule's Group, which is the same in every language; read only, no administrator rights) and shows **Network discovery is off for private networks** when it isn't.
 
 Keep Wockstar open, then search again on the console. A line containing `[data] connection from` in the transfer log indicates that the connection reached the data listener.
 
@@ -46,17 +38,13 @@ Close Wockstar and open it again after changing either. Some Wi-Fi networks don'
 
 # CE-112025-1 when pairing, on any computer
 
-What helped players (7 Dec 2026), in order: click **Start pairing** first and open Data Transfer on the PS5 within 5 minutes (back out and open it again if the PS5 already shows the error); let Wockstar through this computer's firewall; use the home network, not guest, school, college or hotel Wi-Fi, which keep devices apart (client isolation or AP isolation); test with both on a phone's hotspot (pairing only has to work once); and pair again from the start (Forget pairing, restart the PS5 and Wockstar).
+What helped players (7 Dec 2026), in order: click **Start pairing** first and open Data Transfer on the PS5 within 5 minutes (back out and open it again if the PS5 already shows the error); let Wockstar through this computer's firewall; on Windows, turn on Network discovery and File and printer sharing (Settings, Network & internet, Advanced network settings, Advanced sharing settings, under Private networks; added 1.60.0); use the home network, not guest, school, college or hotel Wi-Fi, which keep devices apart (client isolation or AP isolation); test with both on a phone's hotspot (pairing only has to work once); and pair again from the start (Forget pairing, restart the PS5 and Wockstar).
 
 Since 1.56.0 the pairing log says `PS5 search received; Wockstar Pairing answered.` the first time the PS5's search reaches Wockstar, and a pairing that times out says in its details whether it did (`the PS5's search reached this computer` or `no search from the PS5 reached this computer`). No search: the broadcast is stopped by a firewall (UDP 1006), the Mac's settings above, or a network that keeps devices apart. A search but no pairing: the PS5's connection on TCP 1004 is stopped, nearly always by a firewall or a security suite.
 
-To remove the rule:
+To remove the rules: press Windows+R, type `wf.msc` and press Enter. Click Inbound Rules, then right-click each rule whose name starts with `Wockstar PS5` and pick Delete. A rule added in Allow an app through firewall is removed there: Change settings, pick it, Remove.
 
-~~~powershell
-Remove-NetFirewallRule -DisplayName 'Wockstar PS5 TCP 1004-1005', 'Wockstar PS5 UDP 1006', 'Wockstar PS5 TCP 1004-1005 Public', 'Wockstar PS5 UDP 1006 Public', 'Wockstar PS5 data TCP 1005' -ErrorAction SilentlyContinue
-~~~
-
-The rule in versions before 1.37.2 covered TCP 1005 only; the command above removes that one too.
+The rule in versions before 1.37.2 covered TCP 1005 only (`Wockstar PS5 data TCP 1005`); it is removed the same way.
 
 # The PS5 shows a network error as soon as Wockstar is picked
 

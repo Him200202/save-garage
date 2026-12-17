@@ -1,6 +1,6 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """1.57.0 (branch winstart-157; Discord, 10 Dec 2026, ttgem on Windows 11 with the 1.56.0 Windows app): the window
-stayed on "Starting Save Garage" and gave up after 4 minutes, every time. The app's log said the engine was started on
+stayed on "Starting Wockstar" and gave up after 4 minutes, every time. The app's log said the engine was started on
 port 51032 and nothing more: what the engine printed is in another file (engine.log), and nothing anywhere said which
 step it was stuck at. The engine now says it itself:
 

@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Add by item code (Save Garage 1.57.0, Wardrobe and gear > Tools & hair): what an item code is, and which of Save
+"""Add by item code (Wockstar 1.57.0, Wardrobe and gear > Tools & hair): what an item code is, and which of Save
 Garage's own ways can give it to Lucia or Jason. Display data only: nothing here reads or writes a save.
 
 WHY (Discord, December 2026: "how do I add from hash code", thread 1580397408414605404; "how do I enter the outfit ids",
@@ -37,6 +37,11 @@ WHERE IT IS LOOKED UP, IN THIS ORDER, AND THE WAY ('route') THAT ADDS IT
      'hair_not_offered'.
   7. an item of the game's item database Wockstar doesn't offer (gamewardrobeitems.NOT_OFFERED) -> 'none', why
      'not_offered', with the reason.
+  8. 1.60.0 (npccodes, GitHub #312): a piece of another character's outfit (npcpieces.py: the outfits of the looks of
+     NPC swap and of the story cast) -> 'npc', with 'npc' (npcpieces.info: the piece, its wearers, its body, whether a
+     player confirmed it). Experimental; never offered for a saved outfit slot (NPC-only pieces left a saved outfit
+     empty on a PS5, GitHub #312), while one worn did show (0x9300B144 on Jason, PS5). A piece made for a body that is
+     neither player's (fo1, mb1, ...) -> 'none', why 'other_body'.
   Anything else is unknown ('known' False, why 'unknown'): it is never written.
 
 WHAT IT SAYS ABOUT THE CODE
@@ -46,7 +51,8 @@ WHAT IT SAYS ABOUT THE CODE
   'barber' written by the game when bought at a barber, 'story' worn in Lucia's or Jason's story looks, 'npc' worn by
   other characters only, 'outfit' inside the game's own outfits only, 'never' in no save), 'worn' (who else wears it),
   'trunk' (a mask or other character's piece that stays on when worn from the car trunk), and 'noLucia' for the Mascot
-  costume's pieces (tryonpieces.NO_LUCIA_MASCOT: the game has no Lucia version). Whether the character owns it is the
+  costume's pieces (tryonpieces.NO_LUCIA_MASCOT: the game has no Lucia version), 'head' (1.61.0: a novelty head or
+  mask the game often takes off, outfits.py HEAD TIP). Whether the character owns it is the
   page's to say: it has what each character owns from GET /api/items.
 """
 import re
@@ -60,6 +66,7 @@ import garmentnames
 import gamewardrobeitems
 import hairdata
 import items
+import npcpieces
 import outfitdata
 import storyhair
 import tryonpieces
@@ -68,7 +75,7 @@ WHO = ('lucia', 'jason')
 HEX = re.compile(r'^(?:0[xX])?([0-9a-fA-F]{8})$')
 NAME = re.compile(r'^[a-z][a-z0-9_]{2,127}$')
 GEAR = ('weapon', 'weapon_kit', 'attachment', 'camo', 'finish')
-ROUTES = ('barber', 'wardrobe', 'weapons', 'outfit', 'saved_outfit', 'none')
+ROUTES = ('barber', 'wardrobe', 'weapons', 'outfit', 'saved_outfit', 'npc', 'none')
 
 
 def parse(code):
@@ -141,7 +148,14 @@ def _base(x, code, via, internal):
     return {'input': code, 'hash': x, 'via': via, 'internal': internal, 'known': False, 'name': None, 'kind': None,
             'cat': None, 'slot': None, 'slotName': None, 'who': [], 'route': 'none', 'proven': False, 'seen': None,
             'tags': [], 'worn': [], 'outfits': [], 'trunk': False, 'why': None, 'reason': None, 'source': None,
-            'barberKind': None, 'noLucia': x in tryonpieces.MASCOT_IDS, 'others': []}
+            'barberKind': None, 'noLucia': x in tryonpieces.MASCOT_IDS, 'others': [], 'npc': None,
+            'head': _head(x)}
+
+
+def _head(x):
+    """Whether x (hex) is a novelty head or mask the game often takes off (outfits.py HEAD TIP, 1.61.0)."""
+    import outfits
+    return outfits.head_piece(x)
 
 
 def _slot_name(slot):
@@ -206,6 +220,11 @@ def describe(h, code=None, via='hash', internal=None):
     if no:
         r.update(known=True, name=no[0] or shown or x, kind=no[1], who=[w for w in WHO if items.WHO_CODE[w] in (no[2] or '')],
                  route='none', why='not_offered', reason=no[3], seen='itemdb')
+        return r
+    n = npcpieces.info(x)
+    if n:                                           # 1.60.0 (npccodes, GitHub #312): another character's outfit piece
+        r.update(known=True, name=shown or n['name'] or x, kind='garment', who=list(n['who']), route='none' if n['otherBody'] else 'npc',
+                 why='other_body' if n['otherBody'] else None, proven=False, seen='npc', worn=list(n['by']), npc=n)
         return r
     r.update(why='unknown', name=shown)
     return r

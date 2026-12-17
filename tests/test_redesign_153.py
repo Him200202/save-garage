@@ -1,7 +1,7 @@
 """1.53.0: a task-first Edit step. The Edit home lists tasks (and More tools) that together reach every section, a save
 header names the save, a section has a sticky bar with every section as a chip, Find a feature lists every section,
 sub-tab and Help answer, Fix a problem opens tools by the problem, experimental switches look one way, and every new
-text is in all 13 languages. Static checks on ui/app.js, ui/index.html, ui/styles.css and ui/i18n; no browser."""
+text is in all 14 languages. Static checks on ui/app.js, ui/index.html, ui/styles.css and ui/i18n; no browser."""
 import json
 from pathlib import Path
 import re
@@ -39,7 +39,10 @@ class TaskFirstEdit(unittest.TestCase):
         sections = set(ids(between('const SECTIONS = [', '  // 1.53.0: the Edit step opens')))
         tasks = re.findall(r"\['[a-z]+', '[^']+', '[^']+', '[a-z-]+', '([a-z]+)'", between('const TASKS = [', 'const MORE_TOOLS'))
         more = set(re.findall(r"'([a-z]+)'", between('const MORE_TOOLS = [', '];')))
-        self.assertEqual(sections - {'overview'}, set(tasks) | more)
+        # 1.59.0 (npcswap): NPC swap's task card is the hub's Play as card (paCard), drawn above the task grid
+        cards = set(re.findall(r'data-act="tab" data-tab="([a-z]+)"', between('  function paCard(s) {', '\n  }\n')))
+        self.assertIn('${paCard(s)}', between('  function taskHub(s) {', '\n  }\n'))
+        self.assertEqual(sections - {'overview'}, set(tasks) | more | cards)
         self.assertIn('fix', sections)
 
     def test_save_header_and_section_bar(self):
@@ -84,7 +87,7 @@ class TaskFirstEdit(unittest.TestCase):
         self.assertIn('<ol class="how next">', guide)
 
     def test_every_new_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 15)
         for text in NEW:
             self.assertNotIn('—', text)
             for code, d in LANGS.items():

@@ -7,7 +7,7 @@ vehicle codes, SGP3- Studio preset codes.
     old index (an old code reads the same) and writing codes with the oldest set that is as short;
   * the text: Crockford's base32 (any case, I and L as 1, O as 0, dashes and spaces anywhere) and base62, the checksum
     over the head, the bits and their number;
-  * a corpus of real configurations from Save Garage's own data (every bundled, story and modded outfit and character
+  * a corpus of real configurations from Wockstar's own data (every bundled, story and modded outfit and character
     look; every stock build, donor, standout recipe and game look as a car, with its rows; every recipe and look as a
     Studio preset of its Mod shop parts): each new code reads back exactly, and the report of lengths old against new
     (printed with -s) shows the new codes shorter;
@@ -64,7 +64,7 @@ def node(script):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
-# ---------------------------------------------------------------- the corpus (Save Garage's own data)
+# ---------------------------------------------------------------- the corpus (Wockstar's own data)
 def outfit_corpus():
     """Every bundled and story outfit, modded look and character look as (who, kits, label, flag)."""
     import charlooksdata as cld
@@ -283,7 +283,7 @@ class Text(unittest.TestCase):
 
 
 class Corpus(unittest.TestCase):
-    """Real configurations from Save Garage's own data: every new code reads back exactly, and is shorter. The lengths
+    """Real configurations from Wockstar's own data: every new code reads back exactly, and is shorter. The lengths
     old against new are printed (python3 -m pytest -s tests/test_sharecode2.py)."""
     report = {}
 

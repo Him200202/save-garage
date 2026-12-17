@@ -114,7 +114,7 @@ THE SAFE SUBSET (1.51.0, 'Clear gang operations already found'; experimental)
   Not tested: what the map icons show afterwards, whether a custom weapon or vehicle a cleared location would have given
   is still given, the Pest Control trophy and the partner filter.
 
-PALMER (1.57.0, Discord 'crowex octane elite', PS5, Save Garage 1.56.0): a player's Palmer Fishing Warehouse Crowex Octane
+PALMER (1.57.0, Discord 'crowex octane elite', PS5, Wockstar 1.56.0): a player's Palmer Fishing Warehouse Crowex Octane
 'Elite' never registered after picking it up, the hideout watch page said the watch wasn't in the wardrobe, and the clear
 didn't offer the hideout. The tables were right: the owner compoundlapolillanegrafishwarehouse (11, Palmer Fishing
 Warehouse), its watch slot 28c1baf5 ('Crowex Watch', 0368ccbe), the garment Lucia's garment_s01_watchcrowex_fr1_002_001

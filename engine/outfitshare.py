@@ -8,7 +8,7 @@ through outfiteditor.check (the other character's pieces, unowned, costume, unve
 outfit's own allow switches) before Save outfit writes anything. docs/outfit-share.md has the format for other tools.
 
 THE CODE (1.57.0): SG2-L-<data> (Lucia) or SG2-J-<data> (Jason), sharecode2.py: the same outfit in about half the
-  characters (its garments, StateNames and name as places in Save Garage's own tables, Crockford base32 in groups of 5).
+  characters (its garments, StateNames and name as places in Wockstar's own tables, Crockford base32 in groups of 5).
   encode writes SG2; decode reads SG2 and SG1 (encode_sg1 still writes SG1, for the tests and other tools).
 
 THE OLD CODE: SG1-L-<base64url> (Lucia) or SG1-J-<base64url> (Jason)
@@ -110,7 +110,7 @@ def _checked(who, kits, label, flag):
 
 
 def encode_sg1(who, kits, label, flag=0):
-    """One outfit -> its old SG1 code (what Save Garage 1.52.0 to 1.56.0 wrote; for the tests and other tools)."""
+    """One outfit -> its old SG1 code (what Wockstar 1.52.0 to 1.56.0 wrote; for the tests and other tools)."""
     if who not in LETTER:
         raise _err('share_bad_code', 'character')
     n = lambda v: v if isinstance(v, int) and not isinstance(v, bool) else int(v, 16)
@@ -309,7 +309,7 @@ def _outfit(o, i):
     if not isinstance(o, dict) or set(o) - OUTFIT_KEYS or not {'character', 'label', 'kits'} <= set(o):
         raise _err('share_bad_file', where + ': fields')
     who = o['character']
-    if who not in LETTER:
+    if not isinstance(who, str) or who not in LETTER:
         raise _err('share_bad_file', where + ': character')
     label = _hex8(o['label'], where + ': label')
     flag = o.get('flag', 0)

@@ -1,4 +1,4 @@
-"""1.57.0 (collectibles2 MAGAZINE STYLES, magstyleunlocks.py; Discord, kzrentv, PS5, Save Garage 1.56.0: "discovered
+"""1.57.0 (collectibles2 MAGAZINE STYLES, magstyleunlocks.py; Discord, kzrentv, PS5, Wockstar 1.56.0: "discovered
 styles at 70/70, but the magazine styles don't show up in the salon"): a real scan unlocks the style's item in the
 unlock lists (0 -> 15), which 1.56.0's pick never wrote. Synthetic saves (the collectible tables of the Kenton tests plus
 two unlock lists, nothing from a real save) for the rules and round trips; the owner's saves, read only, where they are
@@ -22,7 +22,7 @@ import weaponunlocks as W
 import test_collectibles2_kenton as base
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr')
 B0, B1 = 0x6df5d2cf, 0x7f587594
 SWEEP = 1795833171                                      # one stamp on many entries: a bulk edit's
 OWN = 1795700000                                        # a scan's own time

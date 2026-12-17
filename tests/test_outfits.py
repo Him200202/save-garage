@@ -173,7 +173,7 @@ class Data(unittest.TestCase):
         self.assertEqual(noted['l-cooties-ps5'], ['Fishnet leggings'])
         self.assertEqual(noted['l-ca6379ea-ps5'], ['Permanent gloves', 'Combat belt', 'Utility trousers (black)'])
         self.assertEqual(noted['l-e251a9c6-ps5'], ['Skull bandana', 'Permanent gloves', 'Wear it from a car trunk to keep the bandana'])
-        for code in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr'):   # every note translated
+        for code in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr'):   # every note translated
             tr = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'ui' / 'i18n' / (code + '.json')).read_text(encoding='utf-8'))
             for oid, notes in noted.items():
                 for n in notes:
@@ -242,7 +242,7 @@ class Read(unittest.TestCase):
         self.assertEqual([(s['empty'], s['has']) for s in ls if not s['empty']], [(False, None)])   # only e251a9c6, her own outfit
         self.assertEqual(next(s for s in ls if s['slot'] == 'e251a9c6'), {'slot': 'e251a9c6', 'empty': False, 'has': None, 'listed': True,
                                                                          'leftover': False, 'worn': False, 'unknown': False, 'pieces': 2, 'number': 9, 'label': 'cbe62f7c',
-                                                                         'labelName': 'Outfit', 'flag': 0, 'trunkPieces': [],
+                                                                         'labelName': 'Outfit', 'flag': 0, 'photoLocked': False, 'trunkPieces': [],
                                                                          'kits': [{'id': g, 'state': '44e21c90'} for g in OWN]})
         self.assertEqual([s['slot'] for s in ls if not s['listed']], ['a1205245'])  # the one the game's wardrobe doesn't list
         self.assertTrue(all(s['empty'] and s['has'] is None for s in c['jason']['outfitSlots']))     # Jason's are all empty

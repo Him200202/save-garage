@@ -49,7 +49,7 @@ class Steps(unittest.TestCase):
         tp = between('function panelTeleport(s)', 'function tpFromDraft(')
         self.assertLess(tp.index('data-tpm-host'), tp.index('id="tp-read"'))
         self.assertIn('data-keep="tpRisk"', tp)
-        fix = between('function panelFix()', '// ---- Support Save Garage')
+        fix = between('function panelFix()', '// ---- Support Wockstar')
         self.assertIn('data-act="fix-go"', fix)
         self.assertIn('Open the fix', fix)
 
@@ -62,7 +62,7 @@ class Steps(unittest.TestCase):
         self.assertIn('/* the end of the st3 block */', CSS)
 
     def test_every_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 15)
         for text in TEXTS:
             self.assertNotIn('—', text)
             for f in LANGS:

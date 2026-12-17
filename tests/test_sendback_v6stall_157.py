@@ -7,7 +7,7 @@ greyed out, as the send was still counted as running.
   gives every later answer the IPv4 address the PS5 reached; the engine says so, and remembers IPv4 for that PS5.
 - A send that hears nothing from the PS5 for UPLOAD_IDLE ends (upload_no_ps5); Cancel ends it as cancelled; a job whose
   worker is gone, or that sits far too long, is ended by the stale-job check (reap_stale_job).
-- The waiting page names the likely causes and offers Send over IPv4, in all 13 languages.
+- The waiting page names the likely causes and offers Send over IPv4, in all 14 languages.
 
 The network cases run the real dt_source against tests/sendback_sim.py's simulated PS5 over loopback sockets; their
 lines then go through the real job_upload. Nothing goes to a network."""
@@ -312,9 +312,21 @@ class EngineFallback(Upload):
 
     def test_global_ipv6_asked_for_wins_over_the_remembered_ipv4(self):
         cfg = {'sendIpv4': {CONSOLE['hostId']: {'at': 1, 'worked': True}}}
-        stages, logs, env = self.upload([], error='upload_failed', cfg=cfg, global_ipv6=True)
+        # this computer has a global IPv6 address on the adapter facing the PS5, so the asked-for global answer is used
+        with patch.object(app, 'computer_ipv6', return_value={'adapter': 'Wi-Fi', 'global': True, 'linkLocal': True}):
+            stages, logs, env = self.upload([], error='upload_failed', cfg=cfg, global_ipv6=True)
         self.assertNotIn('DT_FORCE_LEGACY', env)
         self.assertEqual(env['DT_ADVERTISE'], 'global')
+
+    def test_global_ipv6_asked_for_without_a_global_address_uses_the_normal_answer(self):
+        # youri041202: Send over global IPv6 on, but no global IPv6 on the network, so no dead 'global' address is
+        # advertised; it still does not fall back to the remembered IPv4 (the player asked for IPv6)
+        cfg = {'sendIpv4': {CONSOLE['hostId']: {'at': 1, 'worked': True}}}
+        with patch.object(app, 'computer_ipv6', return_value={'adapter': 'Wi-Fi', 'global': False, 'linkLocal': True}):
+            stages, logs, env = self.upload([], error='upload_failed', cfg=cfg, global_ipv6=True)
+        self.assertNotIn('DT_FORCE_LEGACY', env)
+        self.assertNotIn('DT_ADVERTISE', env)
+        self.assertTrue(any('has no main (global) IPv6 address' in l for l in logs), logs)
 
     def test_nothing_from_the_ps5_ends_the_send(self):
         with patch.object(app, 'UPLOAD_IDLE', 0.3):
@@ -449,7 +461,7 @@ class Page(unittest.TestCase):
     ]
 
     def test_every_new_text_is_on_the_page_and_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 15)
         transfer = re.search(r"const PS5_TRANSFER = '([^']*)'", JS)[1]
         for text in self.NEW:
             self.assertIn(text.replace(transfer, '${esc(PS5_TRANSFER)}'), JS)

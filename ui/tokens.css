@@ -2,7 +2,7 @@
    One file for the app (save-garage/ui) and the website (savegarage.dev). Copy this file together with fonts/ and keep
    them side by side: the @font-face URLs below are relative to this file.
 
-   The idea in one line (Wockstar reskin of Save Garage 1.58.0): pitch black surfaces, one red light (#E30613)
+   The idea in one line (Wockstar reskin of Wockstar 1.58.0): pitch black surfaces, one red light (#E30613)
    that means "act" or "this is yours", cool character colours for data, road signs for risk, and neon tubes that are
    visibly unlit glass until something is selected, active or edited. See SYSTEM.md for the rules behind every value.
    Primitives were remapped black/red/white; the semantic roles below are unchanged, so every screen keeps its layout.
@@ -338,6 +338,11 @@
   --sg-tracking-display: 0;
   --sg-tracking-hero: 0;
 }
+:root:lang(vi) {
+  /* The bundled subsets lack many Vietnamese diacritics. Use one system font for the whole word. */
+  --sg-font-text: "Segoe UI", system-ui, Arial, sans-serif;
+  --sg-font-display: "Segoe UI", system-ui, Arial, sans-serif;
+}
 :root:lang(ar) {
   --sg-font-text: "Onest SG", "Segoe UI", "Noto Sans Arabic", "SF Arabic", "Geeza Pro", Tahoma, system-ui, sans-serif;
   --sg-font-display: "Archivo SG", "Segoe UI", "Noto Kufi Arabic", "Noto Sans Arabic", "SF Arabic", "Geeza Pro", Tahoma, sans-serif;
@@ -372,6 +377,10 @@
 :root:lang(zh) {
   --sg-font-text: "Onest SG", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
   --sg-font-display: "Archivo SG", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+}
+:root:lang(zh-TW) {
+  --sg-font-text: "Onest SG", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", "Source Han Sans TC", sans-serif;
+  --sg-font-display: "Archivo SG", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", sans-serif;
 }
 [dir="rtl"] {
   --sg-sunset-angle: 260deg;

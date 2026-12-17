@@ -68,7 +68,7 @@ def stack_dump_later(seconds=START_DUMP):
     """If this start hasn't opened its address after `seconds`, print every thread's stack to stderr once (the desktop
     apps keep it in engine.log), so a start that hangs says at which line. app.main() calls it off once the server
     listens, and bootstrap.wait_and_exit() before it waits for an update's new version. Windows app, 1.56.0 (Discord,
-    10 Dec 2026): four minutes of "Starting Save Garage" and a log without a word from the engine. True when armed."""
+    10 Dec 2026): four minutes of "Starting Wockstar" and a log without a word from the engine. True when armed."""
     try:
         import faulthandler
         faulthandler.dump_traceback_later(seconds, repeat=False, file=sys.stderr)
@@ -78,6 +78,8 @@ def stack_dump_later(seconds=START_DUMP):
 
 
 if __name__ == '__main__':
+    import stdfds                       # macstdio-160: a closed or dead stdin, stdout or stderr becomes os.devnull, so
+    stdfds.repair()                     # the tools started from here never inherit one (a new Python stops on it)
     _fix_stdio()
     if len(sys.argv) >= 3 and sys.argv[1] == '--mod':
         mod = sys.argv[2]

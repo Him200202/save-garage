@@ -95,7 +95,7 @@ class Notes(unittest.TestCase):
         self.assertEqual(updater.clean_text('a\r\nb\rc', 100), ('a\nb\nc', False))
         # control characters and text-direction overrides go; tabs and line ends stay
         self.assertEqual(updater.clean_text('x\x00y\x1b[31m‮evil⁦‏\tz﻿', 100), ('xy[31mevil\tz', False))
-        self.assertEqual(updater.clean_text('  Save   Garage\n1.49.0 ', 100, one_line=True), ('Save Garage 1.49.0', False))  # release titles are shown as-is
+        self.assertEqual(updater.clean_text('  Save   Garage\n1.49.0 ', 100, one_line=True), ('Save Garage 1.49.0', False))  # release titles are shown as-is (Wockstar adaptation: clean_text does not rename)
 
     def test_long_notes_are_cut_at_a_line_end(self):
         text = '\n'.join('- line %03d with some words in it' % i for i in range(1000))

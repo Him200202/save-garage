@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Save Garage 1.57.0, three Discord requests (dev_scratch/research/requests-157.md):
+"""Wockstar 1.57.0, three Discord requests (dev_scratch/research/requests-157.md):
 
   * the non-lethal ammo chapter 5 missions hand out on Missing ammo (ammo.NONLETHAL, savedit.AMMO_NONLETHAL): Rubber
     Pistol Ammo 100, Rubber Assault Rifle Ammo 300, Sniper Rifle Non-Lethal Ammo 80, the item catalogue's most at
@@ -234,7 +234,7 @@ class Page(unittest.TestCase):
             for t in self.TEXTS:
                 self.assertTrue(d.get(t), (f.name, t[:40]))
                 self.assertNotIn('—', d[t])
-        self.assertEqual(len(list((ROOT / 'ui' / 'i18n').glob('*.json'))), 13)
+        self.assertEqual(len(list((ROOT / 'ui' / 'i18n').glob('*.json'))), 15)
 
 
 if __name__ == '__main__':

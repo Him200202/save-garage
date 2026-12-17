@@ -249,7 +249,7 @@ ITEMS: item hash -> [name, variant]: the item's name in the game's text and the 
 VEHICLES: model hash -> the game's name for a model whose Wockstar label was missing or its model name.
 COLOURWAYS (1.52.0): item hash -> the game's name of the item's colour or print ("Black Satin") for the items whose name
   label has no text in the game (the item database links one, but no text table holds it): garmentnames puts it in
-  brackets after Save Garage's own words for the garment ("Dress trousers (Black Satin)").
+  brackets after Wockstar's own words for the garment ("Dress trousers (Black Satin)").
 """
 '''
     body = 'ITEMS = {\n' + ''.join('    %s: %s,\n' % (json.dumps(h), json.dumps(v, ensure_ascii=False).replace('null', 'None'))

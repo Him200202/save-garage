@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""Builds ui/studio/studio-cars.json: the Car Editor Studio's data per car model, from Save Garage's own game
+"""Builds ui/studio/studio-cars.json: the Car Editor Studio's data per car model, from Wockstar's own game
 extraction (the same files the Mod shop's data, engine/garagemods.py, and the 3D assets are built from).
 
     python3 -I tools/gen_studiocars.py <vehicles.json> <manifest.json> <catalog_sp.json> <text dir> <handling pso.json> [--check]
@@ -277,8 +277,8 @@ def build(vehicles_path, manifest_path, catalogue_path, text_dir, pso_path):
     stats = {'cars': len(cars), 'options': n_opts, 'labelled': n_lab, 'notShown3d': n_no3d, 'fitWords': len(fit),
              'fitLinks': sum(len(ms) for ms in fit.values()), 'handling': n_hand, 'names': len(names)}
     return {'format': FORMAT,
-            'about': "Built by tools/gen_studiocars.py from Save Garage's own game extraction (vehicle data, 3D assets "
-                     "manifest, item catalogue, English text and handling records). Field names are Save Garage's own.",
+            'about': "Built by tools/gen_studiocars.py from Wockstar's own game extraction (vehicle data, 3D assets "
+                     "manifest, item catalogue, English text and handling records). Field names are Wockstar's own.",
             'stats': stats, 'slots': dict(sorted(seen_slots.items())), 'cars': dict(sorted(cars.items())),
             'names': names, 'fit': fit}
 

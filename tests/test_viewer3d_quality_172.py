@@ -342,7 +342,7 @@ class ThePage(unittest.TestCase):
         auto = cut(APP, '  const gpAuto = ', '\n  // what the editor shows')
         self.assertIn("m3dQuality() !== 'hd'", auto)
         # every 3D load is guarded (edits kept, load marked) and each view handles a lost context
-        for fn, guard, lost in (('async function geLoad(', "m3dGuard('mod-shop'", "addEventListener('sg-3d-lost', e => geLost("),
+        for fn, guard, lost in (('async function geLoad(', "m3dGuard(tier === 'hd' && !src.hq ? 'studio-hd' : 'mod-shop'", "addEventListener('sg-3d-lost', e => geLost("),
                                 ('async function gpLoad(', "m3dGuard('police'", "addEventListener('sg-3d-lost', e => gpLost(")):
             body = cut(APP, fn, '\n  }\n')
             self.assertIn(guard, body)
@@ -352,7 +352,7 @@ class ThePage(unittest.TestCase):
         self.assertIn("m3dGuard('wardrobe')", APP)
         self.assertIn("host.addEventListener('sg-3d-lost', e => w3dLost(", APP)
         self.assertIn("m.setGuard?.(m3dGuard)", APP)
-        self.assertEqual(APP.count('${m3dQualitySel('), 8)           # Police, two Wardrobe views, View in 3D, Help, Merge Cars, Car Editor Studio (the Mod shop's since 1.57.0), Weapon parts' gun
+        self.assertEqual(APP.count('${m3dQualitySel('), 9)           # Police, two Wardrobe views, View in 3D, Help, Merge Cars, Car Editor Studio (its 3D viewer settings menu in the top bar, both views), Weapon parts' gun, Body sliders' approximate preview
         self.assertIn("['3d-quality', 'The 3D view is slow, or the page reloads when a 3D view opens'", APP)
         js = (UI / 'viewer3d.js').read_text('utf-8')
         self.assertIn("addEventListener('webglcontextlost', this.onLost)", js)
@@ -371,7 +371,7 @@ class ThePage(unittest.TestCase):
             self.assertIn(s, APP)
             self.assertNotIn('—', s)
         files = sorted((UI / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 13)
+        self.assertEqual(len(files), 15)
         for f in files:
             d = json.loads(f.read_text(encoding='utf-8'))
             for s in new + [k for k in d if k.startswith('Pick a lighter 3D quality.') or k.startswith('Wockstar keeps your choice in this browser')]:

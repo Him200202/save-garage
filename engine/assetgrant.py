@@ -1,12 +1,12 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """The 3D models' grant (1.57.0; GET /api/models3d, engine/models3d.py).
 
-Save Garage's 3D models at savegarage.dev/assets3d/ are for official Save Garage releases. An official release asks
+Wockstar's 3D models at savegarage.dev/assets3d/ are for official Save Garage releases. An official release asks
 savegarage.dev's relay for a grant (POST /relay/grant), signed with the release's relay token as a key request is
 (relayworker.sign over b'sg-assets-grant-v1' and the time), and the page then reads the models under
 https://savegarage.dev/assets3d/g/<grant>/. The grant is the same for every official copy in a time window (a day), so
 Cloudflare keeps one copy of each file for all of them; it says nothing about the player, the computer or a save, and
-the request carries nothing but the signature, its time and Save Garage's version.
+the request carries nothing but the signature, its time and Wockstar's version.
 
 A build with no relay token (from source, a fork) asks nothing and gets no grant; neither does one whose ask failed.
 Then the page uses the address without a grant, which works while savegarage.dev lets such reads through (its "grace"
@@ -59,7 +59,8 @@ def ask(token, version='', url=None, curl=None):
            '-H', 'Content-Type: application/octet-stream', '-H', 'X-SG-Time: %d' % when, '-H', 'X-SG-Auth: ' + auth,
            '-H', 'X-SG-Ver: ' + ver, '--data-binary', '@-', '-o', '-'] + list(garlic.ANSWER_ARGS) + [url or URL]
     try:
-        r = subprocess.run(cmd, input=b'', capture_output=True, timeout=TIMEOUT + 10, creationflags=NOWIN)
+        r = subprocess.run(cmd, input=b'', capture_output=True, timeout=TIMEOUT + 10, creationflags=NOWIN,
+                           env=garlic.curl_env())
     except (subprocess.SubprocessError, OSError):
         raise GrantError('network')
     if garlic.curl_exit(r.returncode, r.stdout, cmd) != 0:       # an exit 43 after a whole answer is that answer

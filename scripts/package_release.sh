@@ -26,6 +26,7 @@ copy_app() {   # copy the app source into $1, without caches
   mkdir -p "$1"
   for f in "${APP_FILES[@]}"; do cp -R "$ROOT/$f" "$1/"; done
   find "$1" -name __pycache__ -prune -exec rm -rf {} +
+  rm -rf "$1/ui/mm-hq"   # high-quality car files imported on this PC (engine/mmhq.py): never in a package
   # official builds carry the key-relay token so the savegarage.dev failover accepts them; a source build or fork has no
   # token file and ships none, so engine/relayworker.py stays off for it. The token itself is never in the source tree.
   [ -f "$HOME/.config/savegarage-relay/token.hex" ] && cp "$HOME/.config/savegarage-relay/token.hex" "$1/relay.token" || true
@@ -182,6 +183,26 @@ if ! "$VENV/bin/python" -c 'import psutil, cryptography' 2>/dev/null; then
       echo "Wockstar couldn't add a package it needs (${WHY:-pip stopped}). It starts anyway; start it again to try once more."
     fi
   fi
+fi
+# GitHub #374: before macOS 10.14 only an administrator may use ports below 1024, and the PS5 needs 1004 to 1006 for
+# pairing and sending back. On such a Mac the player can start with administrator rights (sudo asks for the password).
+# HOME stays the player's, so the data folder is theirs, and Wockstar gives what it makes there back to them
+# (engine/privports.py: sudo sets SUDO_UID and SUDO_GID). Any other Mac never sees this.
+MACVER="$(sw_vers -productVersion 2>/dev/null)"
+MAJOR="${MACVER%%.*}"; MINOR="${MACVER#*.}"; MINOR="${MINOR%%.*}"
+if [ "$MAJOR" = 10 ] && [[ "$MINOR" =~ ^[0-9]+$ ]] && [ "$MINOR" -lt 14 ] && [ "$(id -u 2>/dev/null)" != 0 ]; then
+  echo "This Mac runs macOS $MACVER. Before macOS 10.14, pairing with the PS5 and sending a save back need administrator rights."
+  echo "To pair or send back, type a and press Return, then type your Mac password. Wockstar gives its files back to you."
+  echo "To download and edit saves, just press Return."
+  read -r -p "> " ANSWER
+  case "$ANSWER" in
+    a|A)
+      if sudo -v; then
+        echo "Wockstar is running with administrator rights. Keep this window open while you use it. Close it, or click Quit in the page, to stop. Start it the usual way once you are done sending back."
+        exec sudo /usr/bin/env HOME="$HOME" WOCKSTAR_DESKTOP=1 "$VENV/bin/python" "$APP/engine/main.py" --open
+      fi
+      echo "Starting without administrator rights.";;
+  esac
 fi
 echo "Wockstar is running. Keep this window open while you use it. Close it, or click Quit in the page, to stop."
 WOCKSTAR_DESKTOP=1 exec "$VENV/bin/python" "$APP/engine/main.py" --open

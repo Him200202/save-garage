@@ -1,5 +1,5 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""1.57.0 (studiomerge): the Mod shop merged into the Car Editor Studio (My Mods, by expcodes), the Garage's one car
+"""1.57.0 (studiomerge): the Mod shop merged into the Car Editor Studio (from expcodes' fork), the Garage's one car
 editor. Every Mod shop feature is reached in the studio and goes through the Mod shop's own code, so it writes the
 same draft edits as before (and so the same save writes: garage.py takes the same request). Checked here, in Node.js
 on the page's own code (stEditor and stAct with the real geAct and geSelect, the rest of the page stubbed):
@@ -13,7 +13,7 @@ on the page's own code (stEditor and stAct with the real geAct and geSelect, the
   plate (gaPlateCtl and its Reset), paint and window tint, the turntable and light bar, the game configuration
   look, the lights and siren of a police car being added, Show details, the Experimental switch when it is off;
 - the way in: the Mod shop's tab is gone, its search entry and a car's button open the studio, Done goes back;
-- the studio's look is Wockstar's (its tokens, no colours of its own) and the new strings are in all 13 languages."""
+- the studio's look is Wockstar's (its tokens, no colours of its own) and the new strings are in all 14 languages."""
 import json
 import pathlib
 import re
@@ -25,7 +25,7 @@ import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UI = ROOT / 'ui' / 'app.js'
-LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr']
+LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr']
 
 SCRIPT = r"""
 const assert = require('node:assert/strict');
@@ -33,7 +33,7 @@ const js = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const take = (a, b) => { const i = js.indexOf(a), j = js.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return js.slice(i, j); };
 const esc = x => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const T = x => x, ic = n => `<i data-ic="${n}"></i>`, nf = new Intl.NumberFormat('en'), riskTag = () => '<span class="risk"></span>';
-const PM_BADGE = '<span class="pm-badge">My Mods</span>';
+const PM_BADGE = '';
 const document = {addEventListener() {}, body: {classList: {remove() {}, toggle() {}}}};
 const $ = () => null, CSS = {escape: x => x}, motionOK = () => false, gpAuto = () => false, geMount = () => {};
 const main = {querySelector: () => null};
@@ -87,9 +87,9 @@ const gaPlatePic = p => p, GA_PLATE_WHY = {layout: 'Read only.'}, gaNoPlate = ()
 const geDonorOf = () => '';
 const geFinishUi = (file, c, st) => c.kind === 'car' ? `<h4 class="st-gh">Paint finish</h4><button type="button" class="st-chip" data-act="ge-finish" data-item="0000f001">Flip</button>` : '';
 // the Mod shop's own sections: Force any part and Parts from other cars, as the page has them
-eval(take('  function geForceCtl(file, car, live) {', '  // MY MODS: Merge Cars, the Garage tab beside'));
+eval(take('  function geForceCtl(file, car, live) {', "  // EXPCODES' FORK: Merge Cars, the Garage tab beside"));
 const gePsSection = (s, c) => `<section class="ge-sec ge-ps"><button type="button" class="btn small" data-act="ge-ps-open">Show parts from other cars</button></section>`;
-eval(take('  // ---- MY MODS: CAR EDITOR STUDIO', '  function geEditor(s, plan) {') + take('  function geAct(b) {', '  function geKey(e) {') + `
+eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + take('  function geAct(b) {', '  function geKey(e) {') + `
   const s = {file: 'f'};
   // the way in: a car's Car Editor Studio button (the Mod shop's of before) opens the studio on that car, from Your garages
   geAct({dataset: {act: 'ge-open', car: 'v:00000001'}});
@@ -238,7 +238,7 @@ class StudioMergeWiring(unittest.TestCase):
         self.assertNotIn('gePsSection', ed)
 
     def test_same_write_paths(self):
-        studio = self.app[self.app.index('  // ---- MY MODS: CAR EDITOR STUDIO'):self.app.index('  function geEditor(s, plan) {')]
+        studio = self.app[self.app.index("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO"):self.app.index('  function geEditor(s, plan) {')]
         # the Mod shop's own controls, by the code they always used
         for needle in ('geForceCtl(s.file, car, canWrite && expOn)', 'gePsSection(s, car, geSlots(s.file, car.model))',
                        "gaPlateCtl(s.file, pv, 'st-car')", 'data-act="ga-plate-reset"', 'gaSirenCtl(s.file, null, car.key, car.a)',
@@ -254,7 +254,8 @@ class StudioMergeWiring(unittest.TestCase):
         self.assertIn("['ge-force', 'ge-ps-fit', 'ge-ps-off', 'ge-ps-stock'].includes(a)", self._fn_body('geAct'))
         self.assertIn("force: JSON.stringify(g.modsForce || {})", self._fn_body('stSnap'))
         # the studio draws the Mod shop's parts from other cars in 3D too
-        self.assertIn("pmAsm(slotOf(S.slot)?.file, car, src, q === 'hd' ? 'hd' : 'web', view, ST.on ? foreign : null)", self.app)
+        # (1.60.0: at the tier the studio's HD models switch picks, test_hdcars_160)
+        self.assertIn("pmAsm(slotOf(S.slot)?.file, car, src, tier, view, ST.on ? foreign : null)", self.app)
 
     def test_every_rendered_action_is_handled(self):
         handled = set(re.findall(r"'(st-[a-z0-9-]+)'", self._fn_body('stAct'))) | set(re.findall(r"'(ge-[a-z0-9-]+)'", self._fn_body('geAct')))
@@ -294,7 +295,7 @@ class StudioMergeWiring(unittest.TestCase):
                 self.assertIn('Car Editor Studio', d[s]) if 'Car Editor Studio' in s else None
 
     def test_credit_kept(self):
-        self.assertIn('Car Editor Studio (My Mods) is a feature by expcodes (github.com/expcodes/save-garage)', self.app)
+        self.assertIn("['save-garage (fork)', 'https://github.com/expcodes/save-garage', 'expcodes',", self.app)   # 11 Dec: the in-app Credits entry is the one place
         self.assertIn('expcodes', (ROOT / 'CREDITS.md').read_text('utf-8'))
 
 

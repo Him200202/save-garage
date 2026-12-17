@@ -28,6 +28,11 @@
 //                                  pieces of the option whose key another fitted part gives (the brackets are options)
 //   mods[part].pieces_with: {owner: [piece]}  pieces shown while this part and the owner part are both fitted: the
 //                                  options of the owner's switches that this part's key picks
+//   hdcar (1.60.0, hdcars-160): {format: 1, body: [{file, bytes}], joints: [bone hash], geoms: {web body node: [joint
+//                                  index]}, nodes: {hd body node: [joint index]}, hides: {part: [joint index]}}
+//                                  the car's body in high detail (LOD 0, the game's own texture sizes), cut by the bones
+//                                  parts hide, so an edited car stays in high detail (before it, the hd tier drew an
+//                                  edited car on the web body). See hdHidden. Versions before 1.60.0 don't read it.
 // COLOURS: the game stores a car's colours (colour_rgb, the palettes) as linear RGB, which is why they all read dark;
 // this hands the Showroom sRGB, so a configuration's silver is silver (GTA VI Explorer shows the '19 Buffalo so).
 // A MOD in the editor is a part in one of the model's slots (one part per slot, as the game fits them): assemble()
@@ -65,6 +70,38 @@ function tierOf(t, base) {
   }
   return {body, pieces};
 }
+
+// THE HD BODY (1.60.0): a vehicle's hdcar, checked: {body: [src], geoms, nodes, hides} with bone hashes for indexes, or null
+const MAX_HD_NODES = 4000;
+function hdCarOf(x, base) {
+  if (!x || typeof x !== 'object' || x.format !== 1) return null;
+  const body = (Array.isArray(x.body) ? x.body : []).map(b => srcOf(b, base)).filter(Boolean).slice(0, 8);
+  const J = Array.isArray(x.joints) ? x.joints.slice(0, 4000) : [];
+  if (!body.length || !J.every(j => typeof j === 'string' && HEX.test(j))) return null;
+  const bones = a => (Array.isArray(a) ? [...new Set(a.filter(i => Number.isInteger(i) && i >= 0 && i < J.length).map(i => J[i]))] : []).slice(0, 64);
+  const map = (o, keyOk) => {
+    const out = {};
+    for (const [k, a] of Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).slice(0, MAX_HD_NODES)) {
+      const b = keyOk(k) ? bones(a) : [];
+      if (b.length) out[k] = b;
+    }
+    return out;
+  };
+  return {body, geoms: map(x.geoms, k => k.length <= 160), nodes: map(x.nodes, k => k.length <= 160), hides: map(x.hides, k => HEX.test(k))};
+}
+// the HD body's nodes to hide: SixNG drops a body triangle when the first joints of its three corners are all bones the
+// fitted parts hide. The bones: those each fitted part hides (hdcar.hides), and those of the web body's nodes the
+// configuration or a part leaves out (hidden: every triangle of such a node went, so all its corners' bones are hidden).
+// An HD node goes when all its bones are among them. [hd node name]
+export function hdHidden(hc, parts = [], hidden = []) {
+  if (!hc) return [];
+  const H = new Set();
+  for (const p of parts) for (const b of hc.hides[p] || []) H.add(b);
+  for (const n of hidden) for (const b of hc.geoms[n] || []) H.add(b);
+  if (!H.size) return [];
+  return Object.entries(hc.nodes).filter(([, bs]) => bs.every(b => H.has(b))).map(([n]) => n);
+}
+export const hasHdBody = v => !!v?.hdcar;
 
 // linear RGB (0..1) as sRGB '#rrggbb'
 export function linToHex(r, g, b) {
@@ -154,8 +191,9 @@ export function readGarage(j, base) {
     }
     const palettes = (Array.isArray(x.palettes) ? x.palettes : []).slice(0, 8)
       .map(p => (Array.isArray(p) ? p : []).filter(c => RGB.test(c)).map(c => gameColour(c.toLowerCase())).slice(0, 160));
+    const hdcar = hdCarOf(x.hdcar, base);
     out[h] = {name: typeof x.display_name === 'string' ? x.display_name.slice(0, 60) : '', make: typeof x.make === 'string' ? x.make.slice(0, 40) : '',
-      tiers: hd ? {web, hd} : {web}, palettes, configs, mods, decals, slotNames, partKeys};
+      tiers: hd ? {web, hd} : {web}, palettes, configs, mods, decals, slotNames, partKeys, ...(hdcar ? {hdcar} : {})};
   }
   // a part's word is the same on every car (the game's part keys agree across its vehicle records), so the keys read
   // off any car count on all of them: a part from another car picks this car's brackets too
@@ -266,15 +304,25 @@ export function assemble(v, n, tier = 'web', {mods = {}, clear = [], words = []}
   const changed = drop.size > 0 || add.length > 0 || clear.length > 0;
   const files = [];
   const hdTier = tier === 'hd';
-  // high detail: the configuration's own whole-car file while nothing is changed, else each piece's high-detail file
-  // where the export made one, the web file where not
+  // high detail: the configuration's own whole-car file while nothing is changed, else the HD body (1.60.0, where the
+  // export made one; else the web body) with each piece's high-detail file where the export made one, the web file
+  // where not
+  const hc = hdTier ? v.hdcar || null : null;
+  let hdBody = false;
   if (hdTier && !changed && c.hd) {
     files.push({src: c.hd, siren: false, role: 'body'});
     hidden = [];
     // pieces a later export pass added to the configuration (the '90 Elegy's race seats): not in that file
     for (const k of c.pieces) { const p = W.pieces[k]; if (p?.late) files.push({src: p.hd || p.src, siren: siren.has(k), role: p.role === 'wheel' || p.role === 'brake' ? 'wheel' : 'part'}); }
   } else {
-    for (const src of (hdTier && v.tiers.hd ? T : W).body) files.push({src, siren: false, role: 'body'});
+    for (const src of hc ? hc.body : (hdTier && v.tiers.hd ? T : W).body) files.push({src, siren: false, role: 'body'});
+    // the web body's node names mean nothing on the HD body: what it leaves out is worked out by bone (hdHidden)
+    // (implied parts aren't in the export, so they hide nothing, unless the player picked one: SixNG fits a
+    // configuration's own part list, which is how the pilot cars' bodies were checked against it)
+    if (hc) {
+      const imp = new Set(c.implied || []), picked = new Set(Object.values(mods || {}));
+      hidden = hdHidden(hc, [...parts].filter(p => !imp.has(p) || picked.has(p)), hidden); hdBody = true;
+    }
     for (const k of new Set([...c.pieces.filter(k => !drop.has(k)), ...add])) {
       const p = (hdTier && v.tiers.hd?.pieces[k]) || W.pieces[k];
       if (!p) continue;
@@ -283,7 +331,7 @@ export function assemble(v, n, tier = 'web', {mods = {}, clear = [], words = []}
     for (const k of refs) { const p = W.pieces[k]; if (p && !add.includes(k)) files.push({src: p.src, siren: false, role: 'wheel', ref: true}); }
   }
   for (const p of parts) { const d = v.decals[p]; if (d) files.push({src: hdTier && d.hd ? d.hd : d.src, siren: false, role: 'decal'}); }
-  return {files, hidden, paint: c.paint, tier: hdTier ? 'hd' : 'web', exact: c.exact, changed, missing, parts: [...parts], brackets,
+  return {files, hidden, paint: c.paint, tier: hdTier ? 'hd' : 'web', hdBody, exact: c.exact, changed, missing, parts: [...parts], brackets,
     bytes: files.reduce((a, f) => a + (f.src.size || 0), 0)};
 }
 
@@ -351,15 +399,15 @@ export function defaultTier() {
   return 'web';
 }
 
-// ---- MY MODS: PART MERGE. Parts of ANY car shown on the car in the Mod shop. A donor's piece is modelled in the
+// ---- EXPCODES' FORK: PART MERGE. Parts of ANY car shown on the car in the Mod shop. A donor's piece is modelled in the
 // donor's own space, so the Showroom fits it (viewer3d.js fitForeign): wheels go onto this car's own wheel spots
 // (by corner, wheel_lf ...), other parts keep their size and move to the same place relative to the body (a roof bar
 // stays on the roof), liveries stretch to the body. merges: [{from: donor model, slot, part} | {from, kit: config}]
 // the marker and the tracker parts: never written (garage.py TRACKERS refuses them)
 const NEVER = new Set(['41c9fac3', '3a402c7e', 'bcd8a25f', '499debec', '6cfddd3e', '24532939', '2650b00f']);
-// MY MODS: names for the slots Wockstar leaves unnamed, from rendering each slot's parts (12-07)
+// EXPCODES' FORK: names for the slots Wockstar leaves unnamed, from rendering each slot's parts (12-07)
 export const MM_SLOT_NAMES = {"626a2997": "cargo cage", "be7e6e4d": "boat motors", "ae14c0c5": "side gun mounts", "9a9019bc": "weapon mount", "c057654a": "side mounts", "9233ba5e": "roof rails", "075ae741": "wood side trim", "086fab61": "frame and rams", "86795afc": "hood scoop", "707a6c65": "roof beacons", "d628c6ad": "cargo shelves", "f6d94904": "ambulance box", "f301bb67": "bed rails", "428c78d4": "front push bar", "41842dc9": "seats", "2012e970": "chassis frame", "6c83dbdb": "loader crane", "f28477ce": "exhaust", "f1ea1f74": "light strip", "18729f39": "roof rack", "59635323": "helicopter rotor", "983ba8fd": "saddlebags", "75705483": "roll cage", "6e5e9918": "roof rack frame", "06def7cd": "windscreen", "3b15e7e2": "light bar", "6aa21b5a": "deck", "2c78798f": "front fairing", "e8ea14fc": "stake sides", "4e618bce": "racks", "a90bda68": "whip antennas", "795a553b": "digger claw", "7bd41e6f": "backrest", "70e9b2a7": "digger bucket", "5405652c": "roof box", "11e06ead": "gear lever", "3dafd9ee": "hidden lights", "5b2d3e8a": "bike lights", "a8c0c98e": "sleeper cab", "efb569f5": "handlebars", "3f347673": "cab roof", "487b1907": "tank fairing", "ac70878e": "warning lights", "00c20479": "digger boom", "54376a3c": "fenders", "f8b27977": "headlight fairing", "11480fe5": "seat frame", "b99a4692": "machine body", "4d2e23ea": "ladder", "3932473b": "small lights", "c8027e7e": "emergency lights", "7029e21b": "tube bar", "8d0cf489": "window louvres", "752c1a7b": "antenna", "74ad8e42": "mud flaps", "d57f5359": "hydraulic lines", "b32aea33": "mirrors", "232d2b5f": "ladder rack", "e91087d1": "nose pod", "5dcf79c3": "digger stick", "ac89920d": "antennas", "08c08bc7": "spotlight", "6da00764": "winch", "a239ac32": "badges", "c56221ac": "roof strip", "55d7632d": "antenna", "8a28644c": "spotlight arm", "050257b2": "tow hitch", "05b54c9b": "small part"};
-export const slotLabel = (v, sl) => v?.slotNames?.[sl] ? v.slotNames[sl].replace(/_/g, ' ') : MM_SLOT_NAMES[sl] ? `${MM_SLOT_NAMES[sl]} (My Mods name)` : `other parts ${sl}`;
+export const slotLabel = (v, sl) => v?.slotNames?.[sl] ? v.slotNames[sl].replace(/_/g, ' ') : MM_SLOT_NAMES[sl] ? `${MM_SLOT_NAMES[sl]} (Wockstar name)` : `other parts ${sl}`;
 // the donor's parts with something to show, by slot: [{slot, name, parts: [part]}], wheels first
 export function donorSlots(d) {
   const by = {};
@@ -434,7 +482,10 @@ export function mergeAssembly(asm, v, n, mods, merges, garage, tier = 'web') {
   out.changed = true;
   return out;
 }
-// MY MODS: the files a part's (or a kit's) thumbnail is drawn from: its pieces, else its stickers
+// EXPCODES' FORK: ONE-CLICK LOOKS ON A HIGH-QUALITY CAR. The files mergeAssembly adds for merges, on their own: the car itself
+// is drawn from the high-quality files (app.js mmHqSpec), these go on top of it (viewer3d.js mmAddLooks)
+export const lookFiles = (merges, garage, tier = 'web') => (mergeAssembly({files: []}, {}, '', {}, merges, garage, tier)?.files || []).filter(f => f.fit);
+// EXPCODES' FORK: the files a part's (or a kit's) thumbnail is drawn from: its pieces, else its stickers
 export function partFiles(v, part) {
   const out = piecesOf(v, part).map(k => v.tiers.web.pieces[k]?.src).filter(Boolean);
   return out.length ? out : [v.decals?.[part]?.src].filter(Boolean);

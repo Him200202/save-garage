@@ -1,8 +1,8 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""The Save Garage line: the client half of Save Garage's own waiting line for GarlicSaves (the service is sgqueue/ in
+"""The Save Garage line: the client half of Wockstar's own waiting line for GarlicSaves (the service is sgqueue/ in
 the site repo, at savegarage.dev/queue/v1; dev_scratch/research/queue/01-design.md).
 
-When GarlicSaves is overloaded or coming back from an outage, every Save Garage asking it at once (and asking again on
+When GarlicSaves is overloaded or coming back from an outage, every Wockstar asking it at once (and asking again on
 each failure) only makes it worse. With the line on, the app takes a ticket before a GarlicSaves job, sends a small
 heartbeat while it waits ("You're #12, about 4 min"), and talks to GarlicSaves itself only once it is its turn. It then
 says how the job went (ok, busy, down ...), which is what lets the line open up or slow down for everyone. Nothing about
@@ -16,7 +16,7 @@ keys after about 30 s), 'quick' (short reads and checks, such as verifying a re-
 No wait while GarlicSaves is healthy (03-smart-line.md): every answer from the line, and its public status, carries a
 light. With a fresh green light the app goes to GarlicSaves at once and tells the line in a background thread (an
 express join), so the happy path costs nothing. The app warms the light when a job starts (warm()), off the critical
-path. Only a red light (GarlicSaves down, busy, slow, or Save Garage's share of its free queue full) makes it wait.
+path. Only a red light (GarlicSaves down, busy, slow, or Wockstar's share of its free queue full) makes it wait.
 
 Fail-open is the rule: a line that is off, old, full, slow, refusing or unreachable never holds anyone up. The app then
 goes to GarlicSaves directly, exactly as before the line, and doesn't ask the line again for a while (OPEN_FOR).
@@ -110,7 +110,8 @@ def curl_fetch(url, timeout=TIMEOUT):
     cmd = [curl, '-q', '-sS'] + garlic.revoke_args(curl) + ['-m', str(timeout), '--connect-timeout', str(CONNECT_TIMEOUT),
                                                             '-o', '-'] + list(garlic.ANSWER_ARGS) + [url]
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=timeout + 5, creationflags=NOWIN)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout + 5, creationflags=NOWIN,
+                           env=garlic.curl_env())
     except (subprocess.SubprocessError, OSError) as e:
         raise LineDown(type(e).__name__)
     if garlic.curl_exit(r.returncode, r.stdout, cmd) != 0:       # an exit 43 after a whole answer is that answer
@@ -130,7 +131,8 @@ def curl_transport(url, body, headers, timeout=TIMEOUT):
         cmd += ['-H', '%s: %s' % (k, v)]
     cmd += ['--data-binary', '@-', '-o', '-'] + list(garlic.ANSWER_ARGS) + [url]
     try:
-        r = subprocess.run(cmd, input=body, capture_output=True, timeout=timeout + 5, creationflags=NOWIN)
+        r = subprocess.run(cmd, input=body, capture_output=True, timeout=timeout + 5, creationflags=NOWIN,
+                           env=garlic.curl_env())
     except (subprocess.SubprocessError, OSError) as e:
         raise LineDown(type(e).__name__)
     if garlic.curl_exit(r.returncode, r.stdout, cmd) != 0:       # an exit 43 after a whole answer is that answer

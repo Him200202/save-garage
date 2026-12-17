@@ -1,7 +1,7 @@
 """Wockstar self-update (1.56.0): fork-only releases, Wockstar's own signing
 key, the windows-app desktop build, and fully offline rollback.
 
-Rollback must work even if Save Garage / GitHub / GarlicSaves are gone one
+Rollback must work even if Wockstar / GitHub / GarlicSaves are gone one
 day: the previous build is kept whole on the PC and going back is a local
 marker file. The offline test patches every network entry point to raise.
 """

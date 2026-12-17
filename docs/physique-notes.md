@@ -179,16 +179,16 @@ Saves that would settle it, each with a photo of the character and the stats pag
 
 ## The top of the scale (1.57.0)
 
-A player (blackcat0173 on Discord, 10 Dec) found both characters stuck at low muscle and a lean body after Save Garage
-edits, however much they trained; Lucia had her fifth strength level from Save Garage before Making Gainz.
+A player (blackcat0173 on Discord, 10 Dec) found both characters stuck at low muscle and a lean body after Wockstar
+edits, however much they trained; Lucia had her fifth strength level from Wockstar before Making Gainz.
 
 - **Save:** no record of the 93 distinct decrypted saves on the development machine (186 records) holds the top
   strength (Lucia 4, Jason 3) beside a weight above 0: the body value there is always 16 or 12. Making Gainz takes
   Lucia's weight down when it gives her strength 4 (the owner's playthrough: weight 1 to 0 counted as a level-down,
   strength 0 to 4 as one level-up, the body value 1 to 16).
-- **Save:** a body value past a character's scale is drawn low: Jason's 16 (Save Garage's old strength 4) came back
+- **Save:** a body value past a character's scale is drawn low: Jason's 16 (Wockstar's old strength 4) came back
   from the game with slot 29 at 40.
-- **Save Garage up to 1.56** wrote the body values 17 to 19 for Lucia and 13 to 15 for Jason: "Max all" and a strength
+- **Wockstar up to 1.56** wrote the body values 17 to 19 for Lucia and 13 to 15 for Jason: "Max all" and a strength
   set to the top kept the weight, a weight was taken at any strength, and the repair kept the weight at the top.
 - **Guess:** such a body is drawn low by the game, and since neither level can rise the game never moves it: the
   report's "low muscle and a lean body" whatever the training.

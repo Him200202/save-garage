@@ -1,9 +1,9 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Car Editor Studio, second 1.57.0 port (STUDIO LISTS in ui/app.js): every option list per car, number-sorted, with
 "not shown in 3D" labels and carbon names; fitment from other cars; handling in plain names; custom presets with share
-codes of Save Garage's own (SGP1-); full carbon; back to factory. The code is by expcodes, from his fork
-(github.com/expcodes/save-garage), ported with permission of the GPL-3.0 licence. The data is Save Garage's own:
-ui/studio/studio-cars.json, built by tools/gen_studiocars.py from Save Garage's own game extraction.
+codes of Wockstar's own (SGP1-); full carbon; back to factory. The code is by expcodes, from his fork
+(github.com/expcodes/save-garage), ported with permission of the GPL-3.0 licence. The data is Wockstar's own:
+ui/studio/studio-cars.json, built by tools/gen_studiocars.py from Wockstar's own game extraction.
 
 Checked here:
 - the data file loads and is well-formed (format, every car's lists, names, fitment links, handling);
@@ -14,7 +14,7 @@ Checked here:
   full carbon and back to factory through geSelect, as one Undo step each, and nothing written with Experimental off;
 - the share code: SGP1 is refused by the vehicle (SGV1) and outfit readers as "not a code", the same readers 1.56.0
   shipped, and an SGV1 code is refused by the preset reader; the code's checksum is zlib's CRC-32;
-- the credit and the new strings in all 13 languages, with no em dash."""
+- the credit and the new strings in all 14 languages, with no em dash."""
 import json
 import pathlib
 import re
@@ -35,7 +35,7 @@ import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UI = ROOT / 'ui' / 'app.js'
 DATA = ROOT / 'ui' / 'studio' / 'studio-cars.json'
-LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr']
+LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr']
 HEX8 = re.compile(r'[0-9a-f]{8}')
 
 SCRIPT = r"""
@@ -45,7 +45,7 @@ globalThis.SGShareCode = require(require('node:path').join(require('node:path').
 const take = (a, b) => js.slice(js.indexOf(a), js.indexOf(b));
 const esc = x => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const T = x => x, ic = n => `<i data-ic="${n}"></i>`, nf = new Intl.NumberFormat('en'), riskTag = () => '<span class="risk"></span>';
-const PM_BADGE = '<span class="pm-badge">My Mods</span>';
+const PM_BADGE = '';
 // 1.57.0 (studiomerge): the Mod shop's parts the studio shows now (the page's own, stubbed here)
 const ga3Problem = (w, f = '', act = '') => `<div class="ga3-problem"><p>${w}</p>${f ? `<p>How to fix it: ${f}</p>` : ''}${act}</div>`, sign = k => `<svg data-sign="${k}"></svg>`;
 const geForceCtl = (file, c, live) => c.kind === 'car' ? `<section class="ge-force"><input type="checkbox" data-act="ge-force"${live ? '' : ' disabled'}></section>` : '';
@@ -113,7 +113,7 @@ const geSelect = el => {
   if (part === rec) delete set[slot]; else set[slot] = part;
   if (Object.keys(set).length) draft.mods[c.v.key] = set; else delete draft.mods[c.v.key];
 };
-eval(take('  // ---- MY MODS: CAR EDITOR STUDIO', '  function geEditor(s, plan) {') + `
+eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + `
   const s = {file: 'f'}, X = gaIndex();
   SD.state = 'ok';
   SD.d = {format: 'save-garage-studio-cars/1', slots: {}, names: {'0000000d': 'Gloss Carbon Door', '000000d2': 'Large Forged Dry Carbon', '0000000f': 'Stripe 2', '00000010': 'Stripe 10', '00000011': 'Stripe 1'},
@@ -243,7 +243,7 @@ eval(take('  // ---- MY MODS: CAR EDITOR STUDIO', '  function geEditor(s, plan) 
   const vehicle = 'SGV1-' + stB64(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9]));
   assert.deepEqual(stPreRead(vehicle), {err: 'vehicle'});
   assert.deepEqual(stPreRead('SG1-L-AAAAAAAAAAAA'), {err: 'outfit'});
-  assert.deepEqual(stPreRead('SGT3.AAAAAAAAAAAAAAAAAAAA'), {err: 'not'});
+  assert.deepEqual(stPreRead('SGT3.AAAAAAAAAAAAAAAAAAAA'), {err: 'hq'});         // presetcode-160: the high-quality studio's code, said so
   assert.deepEqual(stPreRead('SGP4-' + code.slice(5)), {err: 'version'});
   assert.deepEqual(stPreRead(code.toLowerCase()).p.items, back.p.items);                // any case, dashes or not
   assert.deepEqual(stPreRead(code.slice(0, 5) + code.slice(5).replace(/-/g, '')).p.items, back.p.items);
@@ -288,7 +288,7 @@ class StudioData(unittest.TestCase):
     def test_shape(self):
         d = self.d
         self.assertEqual(d['format'], 'save-garage-studio-cars/1')
-        self.assertIn("Save Garage's own game extraction", d['about'])
+        self.assertIn("Wockstar's own game extraction", d['about'])
         self.assertEqual(set(d), {'format', 'about', 'stats', 'slots', 'cars', 'names', 'fit'})
         self.assertGreater(len(d['cars']), 300)
         for mh, c in d['cars'].items():
@@ -341,7 +341,7 @@ class StudioData(unittest.TestCase):
 
     def test_generator_documents_its_inputs(self):
         gen = (ROOT / 'tools' / 'gen_studiocars.py').read_text('utf-8')
-        for word in ('vehicles.json', 'manifest.json', 'catalog_sp.json', 'american_final.rpf', '1c35b000', "Save Garage's own"):
+        for word in ('vehicles.json', 'manifest.json', 'catalog_sp.json', 'american_final.rpf', '1c35b000', "Wockstar's own"):
             self.assertIn(word, gen)
         self.assertNotIn('mm-hq', gen)
 
@@ -408,7 +408,7 @@ class StudioListsWiring(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = UI.read_text('utf-8')
-        cls.block = cls.app[cls.app.index('  // ---- MY MODS: STUDIO LISTS'):cls.app.index('  // a snapshot of what the studio can change')]
+        cls.block = cls.app[cls.app.index("  // ---- EXPCODES' FORK: STUDIO LISTS"):cls.app.index('  // a snapshot of what the studio can change')]
         i = cls.app.index('  function stAct(b) {')
         cls.act = cls.app[i:cls.app.index('\n  }\n', i)]
 
@@ -418,7 +418,7 @@ class StudioListsWiring(unittest.TestCase):
         # written as mmSwaps); a list pick and a fitment merge carry x (EXPERIMENTAL). Nothing else is written.
         self.assertNotIn('api(', self.block)
         self.assertNotIn('g.mm', self.block.replace('gaDraft(file).mm?.', ''))
-        par = self.block[self.block.index('  // ---- MY MODS 1.57.0, STUDIO PARITY'):self.block.index('  // BACK TO FACTORY')]
+        par = self.block[self.block.index("  // ---- EXPCODES' FORK 1.57.0, STUDIO PARITY"):self.block.index('  // BACK TO FACTORY')]
         self.assertIn("store[k] = {clean: true, x: true, from: '', ch: sl.slot", par)
         self.assertIn('if (fit) { e.x = true; e.fit = slot; }', par)
         # stChPut, stFitClash, stMgPick; 1.57.0 garagefeel: stHmvPick (handling from other cars) and a ready-made

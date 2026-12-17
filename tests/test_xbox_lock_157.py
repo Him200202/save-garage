@@ -1,4 +1,4 @@
-"""The Xbox cloud lock, 1.57.0 (roxxiee.5oh, Discord thread 1580420316419719248, Save Garage 1.56.0 on Windows).
+"""The Xbox cloud lock, 1.57.0 (roxxiee.5oh, Discord thread 1580420316419719248, Wockstar 1.56.0 on Windows).
 
 "AcquireLock: HTTP 409, service code=2019" at xbox_uploading, every time, after the Xbox system update of 9 Dec 2026;
 a restart didn't help. Service code 2019 is only known from the service's own words in reports (jayeng12, 1.56.0): "The
@@ -366,7 +366,7 @@ class Translations(unittest.TestCase):
 
     def test_every_language(self):
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 13)
+        self.assertEqual(len(files), 15)
         for f in files:
             d = json.loads(f.read_text('utf-8'))
             for k in self.KEYS:

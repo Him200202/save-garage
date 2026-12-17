@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
-"""The new Wardrobe's per-character wardrobe manifests (ui/wardrobe/CONTRACT.md, lane C): the Save Garage assets'
+"""The new Wardrobe's per-character wardrobe manifests (ui/wardrobe/CONTRACT.md, lane C): the Wockstar assets'
 manifest.json (the web3d export, format save-garage-web3d/1, 24 MB with the cars) split into one small file per
 character, format save-garage-wardrobe/1, with what the Wardrobe's catalogue needs and nothing of the Garage:
 
@@ -10,7 +10,7 @@ character, format save-garage-wardrobe/1, with what the Wardrobe's catalogue nee
 Writes <out>/wardrobe/<who>.json and the thumbnail sprite sheets <out>/thumbs/sheets/<who>/<cat>-<nn>.<hash>.webp,
 and prints a summary as JSON. Upload <out> into the assets folder beside manifest.json (the files are new names, never
 a change to a file the host has; tools' PROMOTE.md says how). ui/wardrobe/data.js reads <assets>/wardrobe/<who>.json and
-falls back to the page's full manifest when it isn't there. Nothing here changes manifest.json, and no Save Garage
+falls back to the page's full manifest when it isn't there. Nothing here changes manifest.json, and no Wockstar
 before 1.57 reads these files.
 
 Every file path in the split is relative to the assets folder (as in manifest.json), so the page resolves it against
@@ -39,7 +39,7 @@ What a character's file holds (short keys: it is downloaded on every first open 
   the game's bundled outfits (garments.build), and whole looks the export has that neither names (name '');
 - totals.
 
-The catalogue words come from Save Garage's own engine tables (items.catalog, garments.build, garmentfamilies,
+The catalogue words come from Wockstar's own engine tables (items.catalog, garments.build, garmentfamilies,
 outfitdata), read from this repository, so the file matches the app version it was made with: make it again with each
 release that changes them, and after any promote that changes manifest.json's garments (the digest says so: --check).
 """

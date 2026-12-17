@@ -1,6 +1,6 @@
 """1.52.0: a calmer page. One main action a step, the options most people never need folded under it (and kept open
 once opened), long help in two lines with More help, one warning callout in view at a time, Step N of M with what comes
-next, and errors that start with what to do. Static checks on ui/app.js, ui/styles.css and the 13 translations; no
+next, and errors that start with what to do. Static checks on ui/app.js, ui/styles.css and the 14 translations; no
 browser."""
 import json
 from pathlib import Path
@@ -43,13 +43,13 @@ class CalmPage(unittest.TestCase):
         self.assertIn("advanced('dlAdvanced', S.reuse,", download)
         self.assertIn('localFold()', download)
         pair = between('function viewPair()', '// Windows Firewall and pairing')
-        self.assertIn("advanced('pairAdvanced', !keep,", pair)
+        self.assertIn("advanced('pairAdvanced', !keep || !!st.reachOut?.on,", pair)   # 1.60.0: open when Reach out to the PS5 is on (#333)
         # the picker's own upload is no longer a second primary button
         self.assertNotIn('btn small primary file-btn', JS)
 
     def test_send_options_fold_but_open_when_on(self):
         send = between('function viewSend()', 'const stallSlot')
-        self.assertIn("advanced('sendAdvanced', S.ipv4 || !!st.console?.sendIpv4 || S.globalIpv6 || S.overwrite,", send)
+        self.assertIn("advanced('sendAdvanced', S.ipv4 || !!st.console?.sendIpv4 || S.globalIpv6 || S.overwrite || !!st.reachOut?.on,", send)
         self.assertIn("'If sending fails')", send)
         for attr in ('data-ipv4-send', 'data-global-ipv6', 'data-overwrite-send'):
             self.assertLess(send.index("advanced('sendAdvanced'"), send.index(attr))
@@ -86,7 +86,7 @@ class CalmPage(unittest.TestCase):
         self.assertEqual(len(re.findall(r'chip">Step [1-6] of 6<', XB)), 6)
 
     def test_every_text_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 15)
         for text in NEW:
             self.assertNotIn('—', text)
             for code, d in LANGS.items():

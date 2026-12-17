@@ -16,7 +16,7 @@ thing the user double-clicks. It:
 1. picks a **random free port** (never the fixed 7283) and a **random
    48-character session token**,
 2. starts the engine (`WockstarEngine.exe --no-browser`) as its child with
-   `WOCKSTAR_PORT`, `WOCKSTAR_TOKEN`, `WOCKSTAR_SHELL=windows/1.58.0`,
+   `WOCKSTAR_PORT`, `WOCKSTAR_TOKEN`, `WOCKSTAR_SHELL=windows/1.64.0`,
    `WOCKSTAR_LIFELINE=stdin`, `WOCKSTAR_DESKTOP=1`, `WOCKSTAR_NO_BROWSER=1`,
 3. waits until the engine answers `/api/state`, then shows the editor in a
    plain window titled **Wockstar** with the red-avatar icon — no address
@@ -136,7 +136,7 @@ Before starting the engine, the shell checks `%LOCALAPPDATA%\Wockstar\update\`
   to the current version by itself.
 - `rollback.json` — written by **Go back to previous version** in the app.
   The shell swaps `previous\` back in. **Fully offline**: the previous build
-  is kept whole on the PC, so rollback needs no GitHub, no Save Garage and
+  is kept whole on the PC, so rollback needs no GitHub, no Wockstar and
   no GarlicSaves. Going back is reversible (the build you left becomes the
   new `previous\`).
 - `current\` — a whole local copy of the current build, refreshed whenever

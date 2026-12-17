@@ -9,7 +9,7 @@ bag or the shared slot, never in a pocket, with no use, and in no save, so it is
   * the Trunk Editor's Consumables group takes the Coke Baggie, not the experimental five;
   * on the development machine's saves, when present: Jason's game-written Coke Baggie reads as full, and every
     consumable applies to a game-written save and again changes nothing;
-  * the page (the Experimental switch, Fill all leaving the five out) and all 13 languages."""
+  * the page (the Experimental switch, Fill all leaving the five out) and all 14 languages."""
 import json
 import os
 import pathlib
@@ -37,7 +37,7 @@ KITS = {'trauma_kit': ('consumable_pocket_trauma_kit_001', 0x5d2bdb2e, 10),
 GAME = pathlib.Path('/home/helm/projects/gta-6-save')
 COKE_SAVE = GAME / 'research_scratch/timestamps/data/20261130-125040/dec/sdimg_SAVEDATASARC0007/SARC0007'
 STORY_SAVE = GAME / 'backups/20261124-052755_session-20261124-052644/decrypted-original/sdimg_SAVEDATASARC0000/SARC0000'
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr')
 
 
 def code(fn):
@@ -166,8 +166,8 @@ class Page(unittest.TestCase):
     def test_wired_in(self):
         js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
         for s in ("const CONS_EXP_KEY = 'sg-consumables-experimental';", 'data-cons-exp', 'if (el.dataset.consExp !== undefined)',
-                  "c.consumables.filter(x => !x.experimental || expOn || mine.has(x.id))",
-                  "c.consumables.filter(x => !x.experimental && (x.state === 'raise' || (x.state === 'add' && room-- > 0)))",
+                  "c.consumables.filter(x => !x.experimental || expOn || x.id in mine)",
+                  "c.consumables.filter(x => !x.experimental && !(x.id in cur) && (x.state === 'raise' || (x.state === 'add' && room-- > 0)))",
                   "${x.experimental ? ` <span class=\"wd-tag mammo-new\">${esc(T('Never seen in a save'))}</span>` : ''}",
                   'return head + acts + expBar + '):
             self.assertIn(s, js)

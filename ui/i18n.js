@@ -7,9 +7,9 @@
 (() => {
   const LANGS = [['en', 'English'], ['de', 'Deutsch'], ['nl', 'Nederlands'], ['fr', 'Français'], ['es', 'Español'],
     ['pt-BR', 'Português (Brasil)'], ['it', 'Italiano'], ['pl', 'Polski'], ['ru', 'Русский'], ['ar', 'العربية'],
-    ['ja', '日本語'], ['ko', '한국어'], ['zh-CN', '中文（简体）'], ['tr', 'Türkçe']];
+    ['ja', '日本語'], ['ko', '한국어'], ['zh-CN', '中文（简体）'], ['zh-TW', '繁體中文'], ['tr', 'Türkçe'], ['vi', 'Tiếng Việt']];
   const RTL = new Set(['ar']);
-  const NO_SPACE = new Set(['ja', 'zh-CN']);           // sentences are joined without a space
+  const NO_SPACE = new Set(['ja', 'zh-CN', 'zh-TW']);  // sentences are joined without a space
   const KEY = 'save-garage-language';
   // parts of the page that hold names from the game or the save, never translated
   const SKIP = 'script, style, input, textarea, select, option, [data-no-i18n], .weapons, #allrows, .crumbs, .review, .ck td.key small, .means, #version';
@@ -65,8 +65,13 @@
   function renumber(t) { let k = 0; const map = {}; return t.replace(/\{(\d+)\}/g, (_, d) => `{${map[d] ??= k++}}`); }
 
   let lang = 'en', exact = new Map(), tpls = [];
+  // 1.60.0 (uilag-160): one()'s answers, kept until the language changes. A text with no exact translation (a garment's
+  // name, a number, a sentence that is only translated in parts) was tried against every template, over 1,300 regular
+  // expressions, each time it was drawn again, and the page draws the same texts again on every click and keystroke
+  const seenOne = new Map();
+  const SEEN_MAX = 50000;
   function compile(dict) {
-    exact = new Map(); tpls = [];
+    exact = new Map(); tpls = []; seenOne.clear();
     for (const [src, dst] of Object.entries(dict || {})) {
       if (!dst) continue;
       if (!/\{\d+\}/.test(src)) { exact.set(src, dst); continue; }
@@ -80,6 +85,13 @@
   }
   function one(t) {
     if (exact.has(t)) return exact.get(t);
+    if (seenOne.has(t)) return seenOne.get(t);
+    const out = oneScan(t);
+    if (seenOne.size >= SEEN_MAX) seenOne.clear();
+    seenOne.set(t, out);
+    return out;
+  }
+  function oneScan(t) {
     for (const p of tpls) {
       const m = p.re.exec(t);
       if (!m) continue;

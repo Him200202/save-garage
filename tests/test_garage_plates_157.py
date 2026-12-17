@@ -9,7 +9,7 @@ model is offered every design of its own plate kind, a record's design word is r
 on a copy of a real save (a shop design with its shop row, a design the shop doesn't sell as its word alone, as the
 game's own configurations hold theirs); the Experimental gate; the bulk path (text and design on every car that can
 take them, in one edit, as the per-car edits write them; a car whose plate can't be changed is refused, which is why
-the page skips it); the page (the picture picker and the bulk tool) and its texts in all 13 languages."""
+the page skips it); the page (the picture picker and the bulk tool) and its texts in all 14 languages."""
 import json
 import os
 import pathlib
@@ -33,7 +33,7 @@ SAVES = '/home/helm/projects/gta-6-save/research_scratch/features/saves/'
 GAME = SAVES + 'A6a'                     # game-written, end of story: four cars parked in garage spots
 COMET = 0xf01edcde                       # the Comet S2, parked, plate BN8  21X, Leonida Oranges
 HAVE = os.path.exists(GAME)
-LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr']
+LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr']
 DESIGN = {d[2]: d for d in gpd.DESIGNS}
 
 
@@ -186,7 +186,7 @@ class OnARealSave(unittest.TestCase):
             w = next(x for x in (design[3], design[4]) if x in opts)        # the design's word for this model's kind
             mods.append({'key': c['key'], 'set': {'plate_front_rear': fl.hexid(w)}})
         self.assertGreaterEqual(len(plates), 4)
-        self.assertEqual(len(mods), 4)
+        self.assertEqual(len(mods), 5)                               # PR #329: + the personal car
         out, log = garage.apply(self.b, {'plates': plates, 'mods': mods, 'experimental': True})
         by = {c['key']: c for c in garage.read(out)['vehicles']}
         for p in plates:
@@ -211,7 +211,7 @@ class OnARealSave(unittest.TestCase):
         self.assertTrue(all(c['plate'] == text for c in garage.read(out2)['vehicles'] if c['key'] in {p['key'] for p in plates}))
 
 
-# the page's new texts (T() and the literal ones the page translator reads), each in all 13 languages
+# the page's new texts (T() and the literal ones the page translator reads), each in all 14 languages
 TEXTS = (
     'Never seen in a save', 'Plate designs', 'Search plates', 'Plate group', 'All plates', 'No plate matches.',
     'Every plate design the game has, not only the ones its shop sells. Plates marked “Never seen in a save” are ones no save was seen holding: they are written the way the game holds its own plates, but may not show. Experimental: keep a backup of your save.',
@@ -251,7 +251,7 @@ class Page(unittest.TestCase):
         self.assertIn("[['plate_front_rear', p.design], ['plate_base', p.frame]]", body)
         self.assertIn('B.undo = n ? undo : null', body)
         plan = self.js[self.js.index('function gbPlan('):self.js.index('function gbCars(')]
-        self.assertIn('if (v.plateEdit && v.key) out.text', plan)
+        self.assertIn("if (a ? a.record === 'donor' : v.plateEdit && v.key) out.text", plan)
         self.assertIn('mods = v.modEdit && v.key && gaExpOn(file)', plan)
 
     def test_translated_in_every_language(self):

@@ -13,7 +13,7 @@
   (i) button; with Experimental off, each other section says where the switch is;
 - .pedro22.: "where is the box": the Send back step's "I understand" tick box was folded away under a one-line summary
   whenever another warning was on the page (foldWarnings): a callout with a tick box, and the save-ready card, never fold;
-- the new strings in all 13 languages, with no em dash."""
+- the new strings in all 14 languages, with no em dash."""
 import json
 import pathlib
 import re
@@ -24,7 +24,7 @@ import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UI = ROOT / 'ui' / 'app.js'
-LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr']
+LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr']
 
 STUDIO = r"""
 const assert = require('node:assert/strict');
@@ -32,7 +32,7 @@ const js = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const take = (a, b) => { const i = js.indexOf(a), j = js.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return js.slice(i, j); };
 const esc = x => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const T = x => x, ic = n => `<i data-ic="${n}"></i>`, nf = new Intl.NumberFormat('en'), riskTag = () => '<span class="risk"></span>';
-const PM_BADGE = '<span class="pm-badge">My Mods</span>';
+const PM_BADGE = '';
 const document = {addEventListener() {}, body: {classList: {remove() {}, toggle() {}}}};
 const $ = () => null, CSS = {escape: x => x}, motionOK = () => false, gpAuto = () => false, geMount = () => {};
 const main = {querySelector: () => null};
@@ -96,7 +96,7 @@ const geDonorOf = () => '', geFinishUi = () => '', geForceCtl = () => '', gePsSe
 let picked = null;
 const geSelect = el => { if (el.dataset.geSel === 'plg') S.ga.ge.plg = el.value; else picked = [el.dataset.geSlot, el.value]; };
 eval(take('  function gaTrunkNew(file) {', '  function gaTrunkEnsure(file, v) {'));
-eval(take('  // ---- MY MODS: CAR EDITOR STUDIO', '  function geEditor(s, plan) {') + `
+eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s, plan) {') + `
   const s = {file: 'f'};
   SD.state = 'ok'; SD.d = {format: 'save-garage-studio-cars/1', slots: {}, names: {}, fit: {}, cars: {aabbccdd: {o: {}, n: []}}};
   stOpen('mine', 'v:00000001');
@@ -293,7 +293,7 @@ class StudioFixWiring(unittest.TestCase):
                 self.assertNotIn('–', d[s], (lang, s[:40]))
 
     def test_credit_kept(self):
-        self.assertIn('Car Editor Studio (My Mods) is a feature by expcodes (github.com/expcodes/save-garage)', self.app)
+        self.assertIn("['save-garage (fork)', 'https://github.com/expcodes/save-garage', 'expcodes',", self.app)   # 11 Dec: the in-app Credits entry is the one place
 
 
 if __name__ == '__main__':

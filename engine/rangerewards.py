@@ -9,6 +9,11 @@ THE GAP
   records, which is what the Progress page and the map read. The rewards are a separate grant the game makes from the
   range's own script when a challenge ends: sauronshotdogs (#117, PS5) got them only after starting and failing a
   challenge at each range. A player who doesn't do that has gold everywhere and none of the rewards.
+  It is per range (1.61.0, GitHub #378 howard929, #117, #278): each range's rewards (its exclusive gun, finishes,
+  wraps, the TMR) come once a challenge is started at THAT range and then quit or finished, a failed run counting too.
+  So after Wockstar's golds the page says: in the game, start a challenge at each range and quit it or fail it, not
+  finish it (GitHub #390: a finished run below gold becomes the record and sets the medal back down, as #278 found);
+  each range's rewards unlock after that, one range at a time.
 
 WHAT THE REWARDS ARE (the game's award catalogue, catalog_awards_sp: root 94f14fc3, map 43b7248b)
   Twelve awards, none with an item, money or garment in it (their item tree c53812ff is empty): each only unlocks
@@ -19,8 +24,8 @@ WHAT THE REWARDS ARE (the game's award catalogue, catalog_awards_sp: root 94f14f
   and Nightmare KZ-59 (Rodgers Ranch) with their gun and ammo, the Stainless Steel, Gold Plating and Bronze Plating
   finishes (four ids each), five gun wraps, the Griffin Range Adept tattoo (both characters) and a second tattoo pair
   with no name in the game's text. The two "give" awards of the exclusive guns (e15eae81, 14994e3a) are the purchase,
-  not the reward, and the Hillinger M306 TMR award 7ca7119e that also sits in these saves is a story award (the game's
-  scripts stuntpromoterlaunchpartyintro and introplaneshepherdintro name it): neither is written.
+  not the reward, and the Hillinger M306 TMR award 7ca7119e that also sits in these saves is a range reward the game
+  hands out itself (THE HILLINGER M306 TMR below): neither is written.
 
 HOW A GAME-WRITTEN SAVE RECORDS ONE (70 distinct decrypted saves on the development machine, read only)
   * The award id in AwardIds ($0x767f4a33 / $0x1234eb01, count 1 in $0x1085b437) of the character who was playing when
@@ -30,8 +35,8 @@ HOW A GAME-WRITTEN SAVE RECORDS ONE (70 distinct decrypted saves on the developm
     Ids listed before at 0 go to 15 (the tattoos: 0 in every other save); ids not listed before are added at 15 (the
     finishes, wraps and exclusive kits are in no other save's lists at all); the base guns and ammo, already listed at
     14 (visible, unlocked, purchasable), stay at 14.
-  * No other save holds any of the twelve: not the two whose 42 golds Save Garage wrote (scores 0), not the save
-    Save Garage 1.36 left at 42 silver, not a 45% save with 2 gold, 2 silver and 6 bronze.
+  * No other save holds any of the twelve: not the two whose 42 golds Wockstar wrote (scores 0), not the save
+    Wockstar 1.36 left at 42 silver, not a 45% save with 2 gold, 2 silver and 6 bronze.
   So the twelve go with all 42 courses at gold. Which award answers which smaller goal (one range, one venue) isn't
   recorded anywhere we can read, so they are only given when every course reads gold.
 
@@ -53,15 +58,35 @@ WHAT IT WRITES ({'experimental': True, 'give': 'all'})
   again changes nothing. Checked after: every changed section parses to exactly the planned lists and AwardIds, every
   other section is byte for byte the same.
 
+THE HILLINGER M306 TMR (1.60.0 research, Discord 1581154859669786636, xorj2: "gold on all ranges via the editor does
+  not unlock the TMR reward", the Black Eagle Import TMR in hand but nothing to customise it with). Not written.
+  * Its award, 7ca7119e (catalog_awards_sp), has the shape of the twelve above: no item, only unlocks, UF_VISIBLE,
+    UF_UNLOCKED and UF_PURCHASABLE on the TMR itself (weaponspec_tacrifle_marksman_adv cf339c0d), its standard kit
+    (weaponkit_tacrifle_marksman_adv_001 14212680) and its ammo (7bcb8955). That is what the weapon workshop needs to
+    offer the TMR's parts, which fits the report.
+  * In the 37 distinct decrypted saves here it is in exactly the game-written all-gold ones (VIC and its two copies,
+    saves/SARC0001), each time beside all twelve rewards, under Jason; 14212680 is listed (at 15) in those alone. None
+    of the seven saves at 42 gold without the twelve rewards (golds Wockstar wrote) has it, nor any save below gold.
+  * Settled on an Xbox (GitHub #378, howard929, 12 Dec 2026): it is a range reward, not a story one (the 1.57.0
+    reading, from the scripts stuntpromoterlaunchpartyintro and introplaneshepherdintro, was wrong). On a clean save he
+    set the courses gold one by one with one left at bronze: the progress menu read gold, the map and the in-challenge
+    medals didn't (a course-by-course pick writes the stats only, not the ContentPools records). Winning that last
+    course by hand gave nothing. Apply again on the whole shooting ranges line wrote the records (map and challenge
+    medals gold), still no TMR. Then he started a challenge at a course Wockstar made gold and failed it: on exit the
+    TMR and the gold-unlock shop variant unlocked. He never used this edit. So, like the other range rewards (#117), the
+    game gives it when a range challenge ends, failed or not, once every course reads gold with its records; it is
+    not tied to winning the last course. Still not written here: the game hands it out itself when a challenge at its
+    range is quit or finished (per range, THE GAP), and the page says so on the shooting ranges.
+
 REFUSED (FeatureError): bad_request, experimental_off, range_not_gold (rewards missing and a course below gold),
   range_character (the save doesn't say who it was made as), range_rewards_layout (an inventory without AwardIds, or
   unlock lists not in blocks 0 and 1), unlock_layout, guns_layout, verify_failed.
 
-PS5 TEST that settles it: a save with every course at gold and no rewards (any save Save Garage completed the ranges
+PS5 TEST that settles it: a save with every course at gold and no rewards (any save Wockstar completed the ranges
   on), this edit applied, then in the game: the Griffin and Rodgers Ranch stores sell the Pocketblast DSG and the
   Nightmare KZ-59, the weapon workshop offers Gold Plating and the five wraps, the tattoo parlour has Griffin Range
   Adept; then saved and sent back, to see what the game keeps.
-  Checked on the development machine: on the two saves whose golds Save Garage wrote, every one of the 27 unlock ids
+  Checked on the development machine: on the two saves whose golds Wockstar wrote, every one of the 27 unlock ids
   lands in the block, between the same two neighbours, and at the state VIC's game-written lists hold it (the one
   difference, the second tattoo pair's Jason id at 14 in VIC, is the "new" flag the game drops once it is seen).
 """

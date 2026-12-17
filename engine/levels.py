@@ -177,15 +177,15 @@ THE LOOK (1.54.0; brickeymichael and vitherenegade on Discord, 7 Dec, PS5, 1.53.
   it (slots and body value), and a photo of the body and the stats page right after loading and again after an in-game
   day.
 
-TOP OF THE SCALE (1.57.0; blackcat0173 on Discord, 10 Dec: after Save Garage edits, "even working out regularly keeps
+TOP OF THE SCALE (1.57.0; blackcat0173 on Discord, 10 Dec: after Wockstar edits, "even working out regularly keeps
   them at low muscle and a lean body", both characters, Lucia given her fifth strength level before Making Gainz)
   Up to 1.56 a strength at the top (Lucia 4, Jason 3) was written beside any weight: "Max all" kept the weight, a weight
-  choice was taken at any strength, and the repair kept the record's weight at the top, so Save Garage wrote the body
+  choice was taken at any strength, and the repair kept the record's weight at the top, so Wockstar wrote the body
   values 17 to 19 for Lucia and 13 to 15 for Jason. No game-written save holds one (THE BODY's RISK note; 93 distinct
   decrypted saves checked again for this report, 186 records): every record at the top strength has the weight 0
   (Lucia 16, Jason 12), and the story does the same when it gives Lucia her last level in Making Gainz (strength 0 to 4
   counted as one level-up, the weight 1 to 0 counted as a level-down, the body value 1 to 16, slot 29 100, the calorie
-  balance -50). A body value past the scale is drawn low by the game: Jason's 16 (Save Garage's old strength 4) came
+  balance -50). A body value past the scale is drawn low by the game: Jason's 16 (Wockstar's old strength 4) came
   back from the game with slot 29 at 40, low muscle, in the game's own later saves of it. With the strength at the top
   and the weight already above 0, neither level can rise, so the game has no step left to move such a body.
   So the weight written with the top strength is 0, the shape of every game-written record there, in every write: a

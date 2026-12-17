@@ -6,7 +6,7 @@ the unlock lists, placed by the id's low 16 bits. Checked here:
   * the rewards are given on completion (the shooting ranges line and the rewards in one edit);
   * applying again changes nothing, and a reward already given (on either character) is never given again;
   * a save already at gold without them is offered them by Apply again (reapply.py), and afterwards not;
-  * the refusals; the page and all 13 languages;
+  * the refusals; the page and all 14 languages;
   * on the development machine's saves, when present: the write lands every id where VIC's game-written lists hold it,
     and the reward table is the game's award catalogue."""
 import json
@@ -31,14 +31,14 @@ from test_guns_copy_recipes import make_save
 from test_guns_standout import player, K_AW, K_IDS, K_CNT
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr')
 B0, B1 = 0x6df5d2cf, 0x7f587594                     # the unlock lists' blocks 0 and 1 (2 and 3 are always empty)
 B2, B3 = 0x038b7dfc, 0x84ca8078
 OTHER_AWARDS = [0xbc4dc457, 0xc3366103]
 TATTOOS = (0x0b405a7c, 0x1d4dfe97, 0x0274b368, 0xf80a9e94)       # listed at 0 before, as in every save without them
 BASE = (0x3b209582, 0x6c7d23b8, 0x0d05319f, 0x5dd5e66d)          # the exclusive guns' base guns and ammo, listed at 14
 DEV = '/home/helm/projects/gta-6-save/'
-SG_GOLD = DEV + 'research_scratch/discord_saves/outfit_issue/SARC0000'      # 42 golds Save Garage wrote, no rewards
+SG_GOLD = DEV + 'research_scratch/discord_saves/outfit_issue/SARC0000'      # 42 golds Wockstar wrote, no rewards
 VIC = DEV + 'research_scratch/megasave/vic100/dec/sdimg_SAVEDATASARC0000/sdimg_SAVEDATASARC0000/SARC0000'
 SARC0001 = DEV + 'saves/SARC0001'                                              # 85%, every course won in play
 AWARDS_ZMT = '/home/helm/sandbox/gamefiles/work/itemdb/catalog_awards_sp.zmt'
@@ -107,7 +107,7 @@ class Table(unittest.TestCase):
         self.assertTrue(all(RR.block_of(u) is not None for u in ALL_UNLOCKS))   # none falls in the blocks' gap
         kinds = [k for _, _, k, _ in RR.REWARDS]
         self.assertEqual((kinds.count('gun'), kinds.count('finish'), kinds.count('wrap'), kinds.count('tattoo')), (2, 3, 5, 2))
-        # the exclusive guns' purchase awards and the Hillinger M306 TMR's story award are not range rewards
+        # the exclusive guns' purchase awards and the Hillinger M306 TMR (the game's own, #378) are not written
         for a in (0xe15eae81, 0x14994e3a, 0x7ca7119e):
             self.assertNotIn(a, RR.AWARDS)
 
@@ -298,7 +298,7 @@ class Page(unittest.TestCase):
           'This gives them the way the game records them: on the character this save was made as, once each, only with gold on every course.',
           'Range rewards in this save: {0} of {1}', 'Shooting range rewards given (experimental)',
           '{0} of {1} range rewards in this save.',
-          'To get the rest, start a challenge at each range in the game, even one you fail, or give them under Experiments, Shooting range rewards.',
+          'To get the rest, start a challenge at each range in the game and quit it or fail it. Don’t finish it: a finished run below gold sets the medal back down. Each range’s rewards unlock after that, one range at a time. Or give them under Experiments, Shooting range rewards.',
           'The shooting range rewards go with gold on all {0} courses. Pick the shooting ranges under Activities too, or win the rest in the game first.',
           'This save doesn’t say which character it was made as, so the shooting range rewards can’t be given. Try a save the game wrote itself.',
           'This save’s inventory or unlock lists don’t look the way Wockstar expects, so the shooting range rewards are left out.',

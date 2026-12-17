@@ -205,7 +205,9 @@ def _items(dst, choice, skipped):
 
 def _consumables(dst, choice, skipped):
     """A consumables choice as that save can take it: per character, the consumables it has fewer of than the most there
-    ('all' as those ids); the ones it carries in full are dropped, as consumables.py would leave them."""
+    ('all' as those ids); the ones it carries in full are dropped, as consumables.py would leave them. An exact count
+    ({id: count | 'max'}, 1.58.x) is kept where that save holds another count of it, and dropped where it holds that
+    many already."""
     if not choice:
         return {}
     import consumables
@@ -219,6 +221,18 @@ def _consumables(dst, choice, skipped):
             continue
         if c['problem']:
             skipped.append({'part': 'consumables', 'label': 'Consumables (%s)' % c['name'], 'why': c['problem']})
+            continue
+        if isinstance(want, dict):
+            wish = {str(k).lower().replace('0x', ''): v for k, v in want.items()}
+            keep = {}
+            for x in c['consumables']:
+                v = wish.get(x['id'])
+                if v == 'max' and x['state'] in ('add', 'raise'):
+                    keep[x['id']] = 'max'
+                elif isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= x['max'] and v != x['value']:
+                    keep[x['id']] = v
+            if keep:
+                out[c['key']] = keep
             continue
         ids = None if want == 'all' else {str(x).lower().replace('0x', '') for x in want} if isinstance(want, list) else set()
         keep = [x['id'] for x in c['consumables'] if x['state'] in ('add', 'raise') and (ids is None or x['id'] in ids)]
@@ -303,7 +317,7 @@ def _garage(dst, choice, skipped):
         if 'standout' in a:
             skipped.append({'part': 'garage', 'label': 'Standout vehicles', 'why': 'standout_needs_spot'})
             continue
-        a = {k: v for k, v in a.items() if k != 'spot'}
+        a = {k: v for k, v in a.items() if k not in ('spot', 'spotAuto')}   # spotAuto: the page's First free spot there
         m = hexid(a['model'])
         if not a.get('slotModel') and not a.get('police') and m in (have_editions if a.get('edition') else have_models):
             continue                                            # that save has it: garage.py would skip it (as items do)
@@ -331,7 +345,7 @@ def _garage(dst, choice, skipped):
     # Keep the opt-in for experimental edition cars and added-car customizations that survive the copy.
     if choice.get('experimental') is True and any(
             (a.get('edition') and hexid(a['model']) in exp_editions)
-            or a.get('mods') or a.get('siren') or a.get('owner') for a in adds):
+            or a.get('mods') or a.get('siren') or a.get('owner') or 'bulletproof' in a for a in adds):
         out['experimental'] = True
     # 1.54.0 (GAME VARIANTS, POLICE SPEC): a car with only a game data record, a police look new in 1.54.0 and the police
     # spec of a model no PS5 has shown it on keep the opt-in they were made with
@@ -367,7 +381,7 @@ def _try(dst, edits, limit=None):
     refusal's code."""
     try:
         out, _ = savedit.apply(dst, edits)
-        if limit is not None and len(out) > limit:
+        if limit is not None and savedit.autosave_size(out) > limit:   # as app.patch_prepare counts it (1.60.0)
             return 'autosave_too_big'
         return None
     except money.SaveError as e:
@@ -462,7 +476,7 @@ def count(edits):
         n += sum(len(v) for v in (g.get(sub) or {}).values() if isinstance(v, list))
     n += len(g.get('standout')) if isinstance(g.get('standout'), list) else 0
     n += len((edits.get('items') or {}).get('add') or [])
-    n += sum(len(v) for v in (edits.get('consumables') or {}).values() if isinstance(v, list))
+    n += sum(len(v) for v in (edits.get('consumables') or {}).values() if isinstance(v, (list, dict)))   # [ids], or {id: count | 'max'}
     n += sum(len(v) for v in (edits.get('missingAmmo') or {}).values() if isinstance(v, list))
     n += sum(len(v) if isinstance(v, list) else                                                         # [ids] | 'all', or
              (len(v.get('add')) if isinstance(v.get('add'), list) else 0) + len(v.get('clear') or [])   # {'add': [ids] | 'all', 'clear': [...]}

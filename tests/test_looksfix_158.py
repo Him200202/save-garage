@@ -27,13 +27,14 @@ LOOKS = (('lucia', 'mandy'), ('lucia', 'valentina'), ('lucia', 'andy'), ('lucia'
 def odd_caches():
     """(name, the cache entries as JSON, the reason the write gives)."""
     gap = MS.cache()
-    gap[L.CACHE_A + 3] = MS.entry_json(0x33333333)              # a hole in the second zone: no way back byte for byte
+    gap[L.CACHE_A + 3] = MS.entry_json(0x33333333)              # a hole in the second zone (1.62.0: written, below)
     other_empty = MS.cache()
     other_empty[L.CACHE_A + 4] = {**json.loads(L.EMPTY_ENTRY), '$0xc4d75d79': 0}   # an empty entry the game wrote otherwise
     reordered = MS.cache()
     e = MS.entry_json(0x44444444)
     reordered[L.CACHE_A + 1] = {k: e[k] for k in reversed(list(e))}   # its kit not first: not the game's way
-    return (('empty', [], 'short'), ('short', MS.cache()[:20], 'short'), ('gap', gap, 'layout'),
+    # 1.62.0 (lucianpc, GitHub #442): a hole the game leaves no longer skips the entries (test_lucianpc_162)
+    return (('empty', [], 'short'), ('short', MS.cache()[:20], 'short'), ('gap', gap, None),
             ('other empty', other_empty, 'layout'), ('reordered', reordered, 'entry'))
 
 
@@ -77,7 +78,26 @@ class OddCache(unittest.TestCase):
             for who, pid in LOOKS:
                 with self.subTest(cache=name, look=pid):
                     b = MS.save(ptr=MS.SAVED, cache_entries=cache)   # Jason's entry gets the same cache
+                    if why is None:                                  # written whole (test_lucianpc_162)
+                        out, log = L.apply(b, {'experimental': True, who: {'preset': pid}})
+                        self.assertTrue(log[0]['cache'])
+                        self.assertNotIn('cacheSkipped', log[0])
+                        continue
                     self.check(b, who, pid, why)
+
+    def test_recipe_put_back_on_odd_caches(self):
+        """1.60.0: Niko Bellic (a recipe, written whole) replaces any cache, and the kept copy's 'whole' holds the cache
+        as the game wrote it, empty or not the game's way too: "Put back" gives the save back byte for byte (the copy's
+        check refused an empty or reordered cache, so Put back failed there, Dre'Quan's own look too)."""
+        for name, cache, _ in odd_caches():
+            with self.subTest(cache=name):
+                b = MS.save(ptr=MS.SAVED, cache_entries=cache)
+                own = json.loads(json.dumps(L.read(b)['characters']['jason']['own']))   # as the page keeps it
+                self.assertIn('cache', own['whole'])
+                out, log = L.apply(b, {'experimental': True, 'jason': {'preset': 'hitman'}})
+                self.assertTrue(log[0]['cache'])
+                back, _ = L.apply(out, {'experimental': True, 'jason': {'restore': own}})
+                self.assertEqual(back, b)
 
     def test_no_cache_at_all(self):
         for who, pid in LOOKS:
@@ -121,7 +141,7 @@ class OddCache(unittest.TestCase):
         self.assertEqual(x['cacheSkipped'], 'short')
         app = (ROOT / 'engine' / 'app.py').read_text(encoding='utf-8')
         self.assertIn("if x.get('what') == 'charlooks' and x.get('note'):", app)
-        self.assertIn("log(str(x['note']))", app)
+        self.assertIn("log_lines(str(x['note']))", app)          # 1.62.0 (lucianpc-162): the note in whole lines
 
 
 if __name__ == '__main__':

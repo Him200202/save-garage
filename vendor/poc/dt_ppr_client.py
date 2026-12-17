@@ -13,7 +13,7 @@ ORACLE_WAIT = 30          # seconds the oracle has for one set of keys, unless D
 
 
 class KeysAbandoned(TimeoutError):
-    """The PS5 closed its connection while its transfer keys were still being worked out (Save Garage, GitHub #253)."""
+    """The PS5 closed its connection while its transfer keys were still being worked out (Wockstar, GitHub #253)."""
 
 
 def oracle_wait():
@@ -59,7 +59,7 @@ def recv_keys(sock, deadline, peer=None):
 
 
 def derive_with_oracle(host, port, client_value, server_value, peer=None):
-    """The four session values for one handshake from the key oracle. Save Garage (GitHub #253): the oracle gets
+    """The four session values for one handshake from the key oracle. Wockstar (GitHub #253): the oracle gets
     oracle_wait() seconds in all (30 unless DT_ORACLE_WAIT says more), and with `peer`, the wait ends as soon as the PS5
     closes that connection."""
     with socket.create_connection((host, port), timeout=5) as sock:

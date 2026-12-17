@@ -1,6 +1,6 @@
 """The link to the Xbox app and Run as administrator, 1.57.0.
 
-GitHub #264 (AsWePass, KarmaNyx, Save Garage 1.56.0): "ListContainers: network failure (OSError)" on Download and the
+GitHub #264 (AsWePass, KarmaNyx, Wockstar 1.56.0): "ListContainers: network failure (OSError)" on Download and the
 same at Send. Both got past it by running Wockstar as administrator. The OSError was the write to the broker's pipe
 failing (the broker had already stopped) on the first request after the link sat unused (Connect, then Download;
 editing, then Send). 1.57.0 starts a new broker then (test_xbox_net_157); this adds:

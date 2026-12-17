@@ -1,7 +1,7 @@
-"""levels: the top of the scale (levels.py TOP OF THE SCALE, 1.57.0; blackcat0173 on Discord: after Save Garage edits
+"""levels: the top of the scale (levels.py TOP OF THE SCALE, 1.57.0; blackcat0173 on Discord: after Wockstar edits
 both characters stay at low muscle and a lean body however much they train). No game-written save holds the top
 strength (Lucia 4, Jason 3) beside a weight above 0: every one holds the body value 16 or 12 there, and Making Gainz
-takes Lucia's weight down as it gives her strength 4. Up to 1.56 Save Garage wrote 17 to 19 for Lucia and 13 to 15 for
+takes Lucia's weight down as it gives her strength 4. Up to 1.56 Wockstar wrote 17 to 19 for Lucia and 13 to 15 for
 Jason ("Max all" kept the weight, a weight was taken at any strength, the repair kept it at the top), a body the game
 draws low and can't move, since neither level can rise. On small synthetic saves shaped as the game writes the
 physique record, the stats and PlayerCharacter's attributes (nothing here comes from a real save)."""
@@ -60,7 +60,7 @@ class GameShapes(unittest.TestCase):
                     self.assert_game_shape(out, who)
 
     def test_max_all_drops_the_weight_as_the_story_does(self):
-        """Lucia's fifth strength level from Save Garage before Making Gainz, at weight 1 (the owner's own Lucia held 1
+        """Lucia's fifth strength level from Wockstar before Making Gainz, at weight 1 (the owner's own Lucia held 1
         then): written as the mission writes it, 4 and 0, the weight's fall counted as a level-down."""
         b = TL.save(strength=(0, 2), weight=(1, 2))
         out, log = L.apply(b, {'lucia': {'muscle': 4}, 'jason': {'muscle': 3}})
@@ -145,7 +145,7 @@ class Page(unittest.TestCase):
     def test_the_page_says_it_in_12_languages(self):
         js = (self.ROOT / 'ui' / 'app.js').read_text('utf-8')
         langs = {f.stem: json.loads(f.read_text('utf-8')) for f in sorted((self.ROOT / 'ui' / 'i18n').glob('*.json'))}
-        self.assertEqual(len(langs), 13)
+        self.assertEqual(len(langs), 15)
         self.assertIn(self.TEMPLATE.replace('{0}', '${B.pick + 1}'), js)
         for t in self.NEW + [self.TEMPLATE]:
             if t in self.NEW:

@@ -35,7 +35,7 @@ import test_mandysave_157 as MS
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
 INDEX = (ROOT / 'ui' / 'wardrobe' / 'index.js').read_text(encoding='utf-8')
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW')
 HOW = ('Every look also puts the other character’s face, hair and skin pieces into the outfit the character has on, with '
        'the game’s data for drawing them, the way saves that work on PS5 and Xbox hold a look. Only the looks confirmed '
        'by working saves have been seen in the game.')
@@ -52,7 +52,7 @@ LOOKS = [p for (w, pid), p in L.PRESETS.items() if pid != 'own']
 
 
 def worn_looks():
-    return [p for p in LOOKS if not p.get('confirmed') and p['src'] != 'story']
+    return [p for p in LOOKS if not p.get('cw') and p['src'] != 'story']    # (1.59.1: and a community save's, written as the save holds it)
 
 
 def sample():
@@ -60,7 +60,7 @@ def sample():
     for p in worn_looks():
         by[(p['who'], p['src'], p.get('kind'))].append(p)
     return [x for v in by.values() for x in (v[0], v[-1])] + [L.PRESETS[k] for k in (
-        ('lucia', 'andy'), ('jason', 'drequan'), ('jason', 'tal_kb'), ('lucia', 'andrea'), ('lucia', 'nicole'))]
+        ('lucia', 'andy'), ('jason', 'drequan'), ('jason', 'tal_kb'), ('lucia', 'andrea'), ('lucia', 'ali'))]   # (Nicole until 1.59.1)
 
 
 class Data(unittest.TestCase):
@@ -75,7 +75,8 @@ class Data(unittest.TestCase):
             self.assertIn('head', roles, p['id'])
             if any(L.ROLES.get(k) == 'hair' and k not in C.OWN[who] for k, _ in p['hair']):   # 80 wear her own style
                 self.assertIn('hair', roles, p['id'])
-            self.assertEqual(roles, sorted(roles, key=L.WORN_ROLES.index), p['id'])        # the worn record's order
+            # the worn record's order (1.59.0: Jason's in the Hulk save's order, brows among them: L.worn_roles)
+            self.assertEqual(roles, sorted(roles, key=L.worn_roles(who).index), p['id'])
             look = {k for g in L.GROUPS for k, _ in p[g]}
             for k in worn:
                 self.assertIn(k, look)
@@ -148,8 +149,9 @@ class Write(unittest.TestCase):
             self.assertEqual((e[L.K_ACTIVE]['$data'], e[L.K_LAST]['$data']), ('0x9d26590d', '0x9d26590d'))
             ids = [x[P.K_KIT]['$data'][2:] for x in e[L.K_CACHE]]
             self.assertEqual(ids[:L.CACHE_A], [x[P.K_KIT]['$data'][2:] for x in MS.ent(b, who)[L.K_CACHE]][:L.CACHE_A])
-            zone = [k for k in worn if L.ROLES[k] in L.ZONE_ROLES]
-            self.assertEqual(ids[L.CACHE_A:L.CACHE_A + len(zone)], sorted(zone, key=lambda k: L.ZONE_ROLES.index(L.ROLES[k])))
+            zr = L.zone_roles(who)                              # 1.59.0: Jason's in the Hulk save's order
+            zone = sorted((k for k in worn if L.ROLES[k] in zr), key=lambda k: zr.index(L.ROLES[k]))[:L.CACHE_B]
+            self.assertEqual(ids[L.CACHE_A:L.CACHE_A + len(zone)], zone)   # what doesn't fit follows entry 22
             for x in e[L.K_CACHE]:
                 k = x[P.K_KIT]['$data'][2:]
                 if k in worn:
@@ -247,9 +249,16 @@ class Community(unittest.TestCase):
             want = [x for x in theirs[L.K_CACHE] if x[P.K_KIT]['$data'][2:] in look]
             self.assertTrue(want, pid)
             for x in want:
-                self.assertEqual(co.get(x[P.K_KIT]['$data'][2:]), x, (pid, x[P.K_KIT]['$data']))
-            back, _ = L.apply(out, {'experimental': True, 'lucia': {'restore': L.read(self.base)['characters']['lucia']['own']}})
-            self.assertEqual(back, self.base, pid)
+                kit = x[P.K_KIT]['$data'][2:]
+                if kit in L.HAIR_TINT:
+                    # 1.62.0 (vickihair-162): the bun's entry is the working save's with its three tints at 255
+                    x = {**x, **{t: 255 for t in ('$0xc4d75d79', '$0xf4fb3dec', '$0xab5d2a85') if t in x}}
+                self.assertEqual(co.get(kit), x, (pid, x[P.K_KIT]['$data']))
+            back, blog = L.apply(out, {'experimental': True, 'lucia': {'restore': L.read(self.base)['characters']['lucia']['own']}})
+            # 1.60.0 (piercings): this base wears Chapter 2 waves beside its barber row 1b4dbfc8, so Put back gives the
+            # look records back and leaves the row out (test_piercings_160)
+            self.assertEqual(fl.Save(back).text(L.LOOKS), fl.Save(self.base).text(L.LOOKS), pid)
+            self.assertEqual((blog[0]['styleRow'], blog[0]['styleItem']), ('left', '1b4dbfc8'), pid)
 
     def test_shared_kits_take_the_working_saves_bytes(self):
         """Generated looks that share a piece with a working save (Mandy's and Sexyy Red's hands and feet, Mandy's
@@ -284,7 +293,7 @@ class Words(unittest.TestCase):
         so a look, nails or a bank cleanup alone go to the engine."""
         i = APP.index('const draftList = d => (')
         sent = set(re.findall(r'\{([a-zA-Z]+): ', APP[i:APP.index('\n  // the Completion parts', i)]))
-        sent -= {'items', 'removeItems', 'add', 'remove', 'bankRows', 'characters', 'experimental'}
+        sent -= {'items', 'removeItems', 'add', 'remove', 'bankRows', 'characters', 'experimental', 'force'}
         j = APP.index('const none = !d.money.length', APP.index('function saveSlot('))
         none = APP[j:APP.index(';', APP.index('!d.mmChar', j))]
         for k in sorted(sent | {'items', 'removeItems'}):

@@ -30,7 +30,7 @@ EDITION_CARS), so it isn't read here.
 WHERE A SIZE COMES FROM, first match wins (garage.py keeps garagedata's 13 before all of these):
 SEEN (the saves): a trunk row in that shape (car + 1, not equipped, quantity 1, size 2, 4 or 6) under a vehicle row
   that also has at least one row of its own besides its trunk and its five wear rows (a part, an upgrade, a tracker:
-  the game writes them for the cars it makes; a car Save Garage or another editor added has only wear and trunk rows,
+  the game writes them for the cars it makes; a car Wockstar or another editor added has only wear and trunk rows,
   or its trunk elsewhere). vehicle_trunk_storage_10 is never counted: every size-10 row in the saves is on a car whose
   same row was smaller in another save (the Trunks tab or a test build resized it) or in an editor's save. A model
   counts only when every such row of it has one size (CONFLICTS lists any that don't, and they are left out).

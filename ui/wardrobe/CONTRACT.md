@@ -87,6 +87,7 @@ version query (`new URL(import.meta.url).search`).
 | `esc(s)` | HTML escape |
 | `lang()` | the page language code ('en', 'ar', ...) |
 | `experimental()` | the Wardrobe's Experimental options switch |
+| `platform()` | the platform this save is for: `'xbox'` (opened as an Xbox save, or the Xbox cloud console chosen on Windows), else its source (`'ps5'` by default). The Write sheet warns, only on Xbox, that the Xbox game may drop an outfit holding an experimental / non-wardrobe piece on load, while a PS5 keeps it (xboxwarn-164) |
 | `models3d()` | the page's 3D state: `{assets: {base}, manifest, sameSite?, failed?, error?}` or null; `manifest` is app.js m3dManifest's parsed object (chars, items[who][id], looks, thumbs, backdrops, hd) |
 | `loadModels3d()` | loads it when missing (`GET /api/models3d`, then the assets' manifest.json); the page redraws when done, which reaches the editor as `host:update` |
 | `viewerModule()` | Promise of ui/viewer3d.js (the page's one copy, guard and game rooms set) |
@@ -98,10 +99,15 @@ version query (`new URL(import.meta.url).search`).
 | `stageSlot(who, slot, target, opts?)` | puts a target into that outfit slot of the draft (app.js oeSet: undo step, Saved outfits conflicts, auto check). The page's Save edits writes it. `opts`: `{allowUntested, acknowledgeUnverified}`, the character's two switches as the Outfit editor keeps them (set in the draft first; a key left out is left as it is) |
 | `lastCheck()` | the page's last `/api/outfit-editor/check` result for the open save, or null |
 | `outfitSlots(who)` | the save's outfit slots, after `outfitEditor()`: `[{slot, number, listed, name, empty, pieces, free, edited, staged}]` (number as the Outfit editor counts them; name the game's outfit name or ''; free: a new outfit may go there (app.js oeFree); edited: changed in the edits; staged: 'add', 'replace', 'clear' when Saved outfits stages something there, else null); [] without a save |
+| `takeEdit()` | the saved outfit the page's "Change it in the Outfit editor" asked for (app.js oeOpen, Saved outfits: a ready-made or story outfit in this save, or a row of Your outfit slots), handed over once: `{who, slot, label, flag, allowUnwritten, kits: [[id, state]]}` as the Outfit editor shows that slot, else null. index.js makes it the character's draft in that slot (builder `load`), at mount and on every `update()` (editpremade-160) |
 | `lost(quality)` | a 3D view's WebGL context was lost at that quality: the page's rule (ui/quality3d.js: Simple from now on, the note under the views); answers whether to make the view again (false when it was Simple already). The viewer calls this instead of `window.SGQuality3D` |
-| `charLooks()` | what Character looks (engine/charlooks.py, read with `GET /api/items`) offers: `{experimental, who: {lucia, jason: {now: 'own'\|'mixed'\|'preset'\|null, nowName, problem, picked: {preset, parts}\|{restore}\|null, presets: [{id, name, about, src, pieces, outfit, confirmed, gen, kind, faceOnly, model}]}}}` (confirmed: a look written as working saves hold it, charlooks.py CW; gen: generated from the game's ped data, never tried in the game; kind: 'cast' or 'people', one face of a model of many people, face and hair only; faceOnly: a story character whose skin in the game's data is the player's own, face and hair only too (playaswrite-158); in Character looks' order: confirmed, story characters, other people, each A to Z), or null before the save is read (wardrobeux-157; gen, kind, model npcall-158) |
+| `charLooks()` | what Character looks (engine/charlooks.py, read with `GET /api/items`) offers: `{experimental, who: {lucia, jason: {now: 'own'\|'mixed'\|'preset'\|null, nowName, problem, picked: {preset, parts}\|{restore}\|null, presets: [{id, name, about, src, pieces, outfit, confirmed, tested, players, playersLabel, whole, gen, kind, faceOnly, note, aka, model, face}]}}}` (tested: proven on a console, charlooks.PROVEN (testedbadge-159); players: reported working by players, charlooks.PLAYER_CONFIRMED, "Confirmed by players" (npcswap-159), or playersLabel when the report names its own tag ("Confirmed on PS5 (community)", nikolook-160); whole: a look written whole as a confirmed recipe holds it, its parts not picked apart (nikolook-160); confirmed: a look written as working saves hold it, charlooks.py CW; gen: generated from the game's ped data, never tried in the game; kind: 'cast' or 'people', one face of a model of many people, face and hair only; faceOnly: a story character whose skin in the game's data is the player's own, face and hair only too (playaswrite-158); note: how the look's tattoos come with it, '' for most looks (charlooks.LOOK_NOTES, Bones; bones-161); aka: another name the search finds the look by, never shown, '' for most looks (Freddie Gibbs; baldnpcs-161); in Character looks' order: confirmed, story characters, other people, each A to Z), or null before the save is read (wardrobeux-157; gen, kind, model npcall-158; face: the look's face picture on the assets origin, thumbs/npc by the model's hash, ui/npcfaces.js, '' when the assets have none, npcfaces-161). `now` and `nowName` are the save as last written (Save edits included, GET /api/charlooks/now; npcnow-160, GitHub #337); `nowId` the id of that look (npcdress-160) |
 | `useCharLook(who, id)` | stages that Character look for the character (`id` a preset id), or takes the pick back (`id` null), through Character looks' own handler (app.js onCharLooks: the Experimental gate, the kept copy of the own look, the toast); answers false for a bad `who` |
-| `goTo(place, who)` | the classic page for the rest, the editor closing as the page moves: 'charlooks' (Barber & salon, Character looks), 'modelswap' (Tools & hair, Character glitches) or 'experimental' (the Experimental options switch) |
+| `goTo(place, who)` | the classic page for the rest, the editor closing as the page moves: 'charlooks' (the NPC swap section, from 1.59.0; Barber & salon's Character looks before), 'modelswap' (NPC swap's Advanced part, the player model swap) or 'experimental' (the Experimental options switch) |
+| `npcLook(who)` | the model the character is dressed as (npcdress-160): `{id, name, staged, label, pieces}` for an NPC look (picked, else in the save as last written; `label` "Dressing Lucia as Mandy" in English, `pieces` the look's pieces in the outfit worn, from `/api/outfit-editor`'s `current.lookPieces`), `{mixed: true, label}`, `{own: true}`, or null before the save's looks are read |
+| `pickModel(who, id)` | the model picker (npcdress-160): stages NPC swap's look `id`, or the character's own look for `''`/null, through Character looks' own actions (app.js ndPick, onCharLooks: the same edit NPC swap stages); a Promise of the actions sent |
+| `wearNow(who, kits)` | Wear it now over an NPC look (npcdress-160, engine npcdress.py): `kits` `[[id, state]]` (the builder's `target().kits`) go into the outfit the character has on when Save edits writes, the look's pieces kept there; null takes it back. Answers whether it was staged (false without an NPC look or with Experimental options off) |
+| `wornNow(who)` | what Wear it now has staged for the character, `[[id, state]]`, or null |
 | `close()` | turns the preview off and redraws |
 
 Lane H may add members (documented here first); nobody removes one while a module uses it.
@@ -187,7 +193,7 @@ Names are `area:verb`. Payloads are plain objects; ids are 8-hex garment ids; `w
 | `char:change` | index | `{who}` | viewer, browse, builder, looks |
 | `layout:change` | index | `{layout}` ('desktop', 'compact', 'tablet', 'phone') | browse (columns), viewer (pixel ratio), looks (rail) |
 | `outfit:change` | store | `{who, outfit, label, canUndo, canRedo}` | viewer (dress), builder (strip, check), browse (worn marks), index (Undo/Redo) |
-| `item:try` | browse, looks | `{id, who}` | builder (applies `wear`) |
+| `item:try` | browse, looks | `{id, who, off?}` (`off`: Browse's tile of a piece already worn, 1.60.0) | builder (applies `wear`, or `remove` with `off`) |
 | `item:preview` / `item:preview-end` | browse | `{id, who}` / `{id}` | viewer |
 | `item:fav` | browse (also builder, looks: 1.58.0) | `{id, on, who?, from?}` | looks, browse, builder |
 | `item:select` | builder | `{id}` or `{id: null}` | viewer (highlight), browse (reveal) |
@@ -202,7 +208,7 @@ Names are `area:verb`. Payloads are plain objects; ids are 8-hex garment ids; `w
 | `look:wear` | looks | `{look, source}` | builder (applies `load`) |
 | `check:result` | builder | `{who, pieces: {id: STATUS}, blocking: [code]}` | browse, index (footer) |
 | `write:request` | index | `{who}` (after index applied `{type: 'slot'}` with the slot picked in the Write sheet) | builder (stage) |
-| `write:done` | builder | `{who, ok, code}`, exactly once per write:request, failures too (index waits 15 s, then says it failed) | index |
+| `write:done` | builder | `{who, ok, code}` (and `ids`, `names`, `need` on a refusal), exactly once per write:request, failures too (index waits 15 s, then says it failed) | index |
 | `share:open` | index, share | `{}` | share |
 | `toast` | any | `{text, kind, undo}` (English text, index translates it; `undo`: true shows the shell's own toast with an Undo button that calls builder.undo, else the page's toast) | index |
 | `announce` | any | `{text}` (English) | index (live region) |
@@ -291,7 +297,7 @@ Real three.js lights only. Photo mode's own SSAO and accumulated anti-aliasing s
 viewer's studio environment's lamps (`studio: true`, Viewer.studioEnv) and Neutral tone mapping (`tone: 'neutral'`).
 
 ### browse.js (lane D)
-Exports `PREVIEW_DELAY` 120, `MAX_TILES` 60, `LONG_PRESS` 380 (ms of touch before a preview). Instance: `mount(el)`, `refresh()`, `setCategory(cat, sub)`,
+Exports `PREVIEW_DELAY` 350 (120 before 1.60.0), `MAX_TILES` 60, `LONG_PRESS` 380 (ms of touch before a preview). Instance: `mount(el)`, `refresh()`, `setCategory(cat, sub)`,
 `focusSearch()`, `reveal(id)`. Every category is on view with its count (wardrobeux-157): beside the pieces as a list
 when Browse is 440 px wide or more (container `wdx-br`), else as wrapping chips that scroll away above the pieces (the
 grid keeps the panel's height); kinds wrap as chips over the pieces. Emits item:try, item:preview, item:preview-end, item:fav. Reads `data.query`,
@@ -302,10 +308,11 @@ the garment, its colour and its status.
 
 ### builder.js (lane E)
 Exports `ACTIONS` and `STATUS` (safe, added, experimental, refused, unknown). Instance: `mount(el)` (the Wearing
-strip: one chip per piece with thumbnail, name, status, wear-style toggle, eye, pin, take off), `apply(action)` ->
+strip: one chip per piece with thumbnail, name, status and way of wearing, and a take-off cross; since 1.60.0 the
+wear-style toggle, eye, pin and heart are in the selected piece's details under the strip), `apply(action)` ->
 bool (one undo step), `undo(who?)`, `redo(who?)`, `diff(who?)` -> `{added: [id], removed: [id], changed: [{id, from,
 to}]}`, `target(who?)` -> the engine target, `status(id, who?)`, `check(who?)` -> Promise<CheckResult|null>,
-`stage(who?)` -> Promise<{ok, code}>. Listens to item:try, look:wear, write:request; emits item:select, check:result,
+`stage(who?)` -> Promise<{ok, code}> (a refusal also carries `ids`, `names` and `need`: the pieces that stop it, their names, and the switch that lets them through, 'allow', 'untested', 'ack' or ''), `blockers(who?)` -> [{code, ids, need}] from the last check (1.60.0). Listens to item:try, look:wear, write:request; emits item:select, check:result,
 write:done, toast (what came off, with Undo), announce ("Put on X, took off Y"). The strip starts from what the save
 shows the character wearing (`store.seed()` once the save's outfits are read). The selected piece is shown under the
 strip with its whole name, kind and colour (chips cut long names short; their title holds the whole name).
@@ -351,20 +358,20 @@ is '1', the mounted editor sets `window.__wdxDebug`, frozen and read-only: `cont
 otherwise. Nothing may change the editor through it.
 
 What the shell draws and does:
-- The bar: Back to the page (phone full screen), the Looks rail button (open or icons, kept in `ctx.prefs` 'rail'),
-  Lucia or Jason, "Play as another character" with the Experimental tag (a line of its own on a phone), Undo and Redo (their title names the step), 3D quality (Simple, Normal, High, and Highest (HD+) when
-  the assets have the HD+ tier; not on phones), the Browse drawer button (tablet), full screen (phone), Keyboard
-  shortcuts.
-- Panels: Looks and Browse are each in a `section.wdx-panel` with the shell's heading (`h3.wdx-ph`: "Looks",
-  "Browse"); Looks and Browse draw no title of their own. Browse's heading is for screen readers only beside the stage
-  (desktop, compact). The Looks panel starts with the shell's "Play as another character" card (the two faces, the
-  characters on offer as name tags, the Experimental tag; not on a phone, where the bar has the button).
+- The bar (1.62.0): Back to the page (phone full screen), Lucia or Jason, "Play as another character" with the
+  Experimental tag (in More on a phone), the Quick mode mark while it is on, Undo and Redo (their title names the step),
+  the side panel's drawer button (tablet), full screen (phone), and More: 3D quality (Simple, Normal, High, and Highest
+  (HD+) when the assets have the HD+ tier), Quick mode, Keyboard shortcuts, Back to the classic editor.
+- Panels (1.62.0): Looks and Browse are each in a `section.wdx-panel` with the shell's heading (`h3.wdx-ph`: "Looks",
+  "Browse", for screen readers), both in the side panel behind its two tabs; Looks and Browse draw no title of their
+  own.
 - Play as another character (wardrobeux-157): the bar's button and the Looks card open the Characters sheet (a modal
   `<dialog>` in the footer region): Lucia or Jason to dress (`ctx.setWho`), the Experimental warning (keep a backup),
   and for each character the Character looks `host.charLooks()` lists (Vicki, Mandy...) with "Use this look" or
   "Remove pick" (`host.useCharLook`, disabled while Experimental options are off, with a button to that switch), then
-  "Open Character looks" and "Player model swap" (`host.goTo`). The 3D view keeps the character's own look; the sheet
-  says so. A page redraw (a pick redraws it) shows an open dialog as a modal again (`update()`). With more than 24
+  "Open NPC swap" and "Player model swap" (`host.goTo`). The 3D view shows the NPC look's own head, eyes, teeth,
+  skin and hair when `npc/index.json` in the 3D assets has it (viewer-npc.js, wdx3d-161), and the character's own look
+  otherwise; the sheet says which. A page redraw (a pick redraws it) shows an open dialog as a modal again (`update()`). With more than 24
   looks (npcall-158: the game's other people) the sheet has a search on the name (and model name), group headings
   (Confirmed by working saves, Story characters, Other people) and "Show more" per character, 24 at a time; a picked
   look always shows. Generated looks say "Not tested yet"; a 'people' look says it is face and hair only.
@@ -428,7 +435,8 @@ words for the reason, app.js oeSay/oeErr); no check yet -> 'unknown'.
   `data-wdx-redo`, `data-wdx-shell`, `data-wdx-css`, and every other `data-wdx-*` index.js draws (`data-wdx-panel-of`,
   `-grip`, `-tab`, `-share`, `-write`, `-write-*`, `-quality`, `-keys*`, `-full-on`, `-full-off`, `-rail-toggle`,
   `-drawer-toggle`, `-snack*`, `-status`, `-counts`, `-load*`, `-note`, `-sum`, `-slot*`, `-dlg-close`, `-chars*`,
-  `-split`). Other lanes
+  `-split`, `-skip`, `-quick`, `-classic`, `-npc*`, `-model`, `-wear-now`, `-wear-undo`, and `data-wdx-rove`, which any lane may put on its own group of buttons:
+section 15, wdxnext-160). Other lanes
   name theirs after their module (`data-wdx-browse-*`, `data-wdx-view-*`...). Classes too: the shell's are
   `wdx-shell`, `-bar`, `-panel`, `-ph`, `-stage`, `-wearbox`, `-wearing`, `-foot`, `-sum`, `-status`, `-counts`, `-st*`,
   `-load*`, `-fnote`, `-acts`, `-tabs`, `-tab*`, `-snack*`, `-dlg*`, `-wdiff*`, `-field`, `-fine`, `-warn`, `-keys*`,
@@ -478,13 +486,13 @@ words for the reason, app.js oeSay/oeErr); no check yet -> 'unknown'.
   DOM (canvas, a PNG card, a file name, `confirm`) goes through `ctx.t()`.
 - Game text (garment names, outfit names, the save's labels), codes and hashes are wrapped in an element with
   `data-no-i18n`.
-- 13 languages plus English: ar, de, es, fr, it, ja, ko, nl, pl, pt-BR, ru, tr, zh-CN. Arabic is right to left.
-  Every new English string needs all 13, no em dash, the same `{n}` placeholders.
+- 15 languages plus English: ar, de, es, fr, it, ja, ko, nl, pl, pt-BR, ru, tr, vi, zh-CN, zh-TW. Arabic is right to left.
+  Every new English string needs all 15, no em dash, the same `{n}` placeholders.
 - Each lane writes its strings as a delta script in the outer repo, `dev_scratch/i18n/delta_158_wdx_<lane letter>.py`
   (the format of `delta_158_wdxbase.py`: KEYS, TR per language, idempotent, `--root <save-garage dir>`), applies it in
   its branch and commits the changed ui/i18n/*.json. On a merge conflict in ui/i18n/*.json take the target branch's
   files and run the deltas again.
-- Tone: as the rest of Save Garage, short and friendly, "you" informal where the language has it (du, tu, tú, ты).
+- Tone: as the rest of Wockstar, short and friendly, "you" informal where the language has it (du, tu, tú, ты).
 
 ## 10. Engine endpoints
 
@@ -520,7 +528,9 @@ No other engine change is planned. A lane needing one asks lane H to amend this 
 
 ## 11. Performance budgets (spec 3.7; `index.BUDGETS`)
 
-- Frame time 16.7 ms on desktop while interacting, 33 ms on phones; render on demand, 0 fps when idle.
+- Frame time 16.7 ms on desktop while interacting, 33 ms on phones; render on demand, 0 fps when idle, except the idle
+  animation (1.62.0): at most `IDLE.fps` (30 desktop, 24 phone or Simple, 12 software) and at most a quarter of the time
+  where a frame costs more (`IDLE.duty`); 0 while it is off, held, the tab is hidden or the stage is off the screen.
 - Under 150 draw calls for a full outfit (web tier); triangles under 300k (web), 1.5M (HD).
 - GPU memory: Simple 192 MB, Normal 384 MB, High 1.2 GB; past that drop HD textures of hidden or covered pieces first.
 - Pixel ratio caps: Simple 1, Normal min(dpr, 1.5), High min(dpr, 2); photos off-screen up to 4096 px.
@@ -528,7 +538,7 @@ No other engine change is planned. A lane needing one asks lane H to amend this 
 - First lit frame under 1.0 s warm, 2.5 s cold; a try-on under 150 ms warm, 600 ms cold.
 - HD only when quality is 'hd', per piece after the web tier is on screen, 2 fetches at a time, aborted when the piece
   comes off; whole HD story looks only on an explicit action that shows the size.
-- Hover previews web tier only, after 120 ms, aborted on leave.
+- Hover previews web tier only, after 350 ms (1.60.0; was 120), aborted on leave.
 - Browse: under 60 tile elements in the DOM; thumbnails as sprite sheets or lazy WebP at 2x, `decoding="async"`.
 - Manifest: the per-character wardrobe manifest under 400 KB gzipped; never load the vehicles section for the wardrobe.
 - Context loss: the existing `sg-3d-lost` recovery (switch to Simple, redraw, never reload the page).
@@ -562,8 +572,8 @@ breaks a caller.
               "instance": ["get", "set", "subscribe", "outfit", "commit", "seed", "undo", "redo", "canUndo", "canRedo", "history", "reset", "persist", "restore", "ext", "dispose"]},
     "data": {"lane": "C", "exports": ["NAME", "LANE", "CATEGORIES", "FACETS", "SORTS", "create"],
              "instance": ["load", "ready", "query", "item", "group", "categories", "thumb", "storyLooks", "saveOutfits", "names", "info", "dispose"]},
-    "viewer": {"lane": "A", "exports": ["NAME", "LANE", "CAMERAS", "AUTO_FRAME", "create"],
-               "instance": ["mount", "setCharacter", "dress", "preview", "endPreview", "camera", "highlight", "setHidden", "setQuality", "setStage", "renderTo", "stats", "three", "showLook", "on", "wear", "dispose"]},
+    "viewer": {"lane": "A", "exports": ["NAME", "LANE", "CAMERAS", "AUTO_FRAME", "BUSY_DELAY", "PREFETCH_MAX", "dressPlan", "stillGone", "create"],
+               "instance": ["mount", "setCharacter", "dress", "preview", "endPreview", "camera", "highlight", "setHidden", "setQuality", "setStage", "renderTo", "stats", "three", "showLook", "on", "wear", "prefetch", "pause", "holdPose", "idle", "dispose"]},
     "lighting": {"lane": "B", "exports": ["NAME", "LANE", "MOODS", "BACKDROPS", "MAX_LIGHTS", "ASPECTS", "PHOTO_MAX", "create"],
                  "instance": ["mount", "apply", "backdrop", "addLight", "updateLight", "removeLight", "openPhoto", "closePhoto", "capture", "dispose"]},
     "builder": {"lane": "E", "exports": ["NAME", "LANE", "ACTIONS", "STATUS", "create"],
@@ -575,15 +585,15 @@ breaks a caller.
     "share": {"lane": "G", "exports": ["NAME", "LANE", "LINK_PREFIX", "create"],
               "instance": ["open", "close", "code", "file", "link", "readLink", "importText", "card", "dispose"]},
     "index": {"lane": "H", "exports": ["CONTRACT_VERSION", "PREFIX", "MODULES", "REGIONS", "BUDGETS", "LAYOUTS", "SHEETS", "SHORTCUTS",
-                                     "QUALITY_CHOICES", "DEBUG_KEY", "layoutFor", "statusCounts", "mount", "update", "unmount"]}
+                                     "AREAS", "QUALITY_CHOICES", "DEBUG_KEY", "layoutFor", "statusCounts", "mount", "update", "unmount"]}
   },
   "events": ["store:change", "host:update", "char:change", "layout:change", "outfit:change", "item:try", "item:preview", "item:preview-end",
              "item:fav", "item:select", "viewer:pick", "viewer:ready", "viewer:progress", "viewer:lost", "camera:change",
              "light:change", "photo:open", "photo:close", "quality:change", "look:wear", "check:result", "write:request",
              "write:done", "share:open", "toast", "announce", "error"],
-  "host": ["contract", "version", "demo", "file", "who", "api", "T", "esc", "lang", "experimental", "models3d", "loadModels3d",
+  "host": ["contract", "version", "demo", "file", "who", "api", "T", "esc", "lang", "experimental", "platform", "models3d", "loadModels3d",
            "viewerModule", "quality", "setQuality", "guard", "toast", "outfitEditor", "editorDraft", "stageSlot", "lastCheck", "outfitSlots", "lost",
-           "charLooks", "useCharLook", "goTo", "close"],
+           "charLooks", "useCharLook", "goTo", "close", "npcLook", "pickModel", "wearNow", "wornNow", "takeEdit"],
   "strings": ["Try the new Wardrobe (preview)",
               "An early look at the new 3D Wardrobe. It isn’t finished yet. Turn this off to go back to the Outfit editor you know.",
               "The new Wardrobe couldn’t load. Turn the preview off to use the Outfit editor.",
@@ -651,7 +661,8 @@ breaks a caller.
   - words: dev_scratch/i18n/delta_158_wdx_polish.py.
 
 - Contract 1, wdx-studio-157 (the studio pass, additions only): viewer.js's standing pose, "Arms out" switch, clothes
-  inset, still picture and contact shadows; private files viewer-stances.js and viewer-still.js; lighting.js's neutral
+  inset, still picture and contact shadows; private file viewer-still.js and viewer-stances.js (the standing poses; since
+  1.64.0 also shared by the editor's Body sliders 3D preview, slideranim-164); lighting.js's neutral
   mood as the studio (RIGS `studio`, `tone`); ui/viewer3d.js's Viewer `setStance`, `studioEnv`, `drawHook`, and
   `changedAt` (set by `render()`). Words: dev_scratch/i18n/delta_158_wdx_studio.py.
 
@@ -682,6 +693,92 @@ breaks a caller.
   its own), and is emitted by builder (the heart on a Wearing chip and on the selected piece) and by looks (the rail's
   pieces, an import with `id` ''), so every heart and Browse's Favourites chip (the browse slice's `fav`) stay in step.
   Words: dev_scratch/i18n/delta_158_favpieces.py.
+- Contract 1, wdxpolish-160 (the look-and-feel pass, CSS and one span; no API, event or text changes): two class
+  names two lanes share are kept apart by scope: viewer.css's Preview mark is `.wdx-view > .wdx-pill` (Browse's tile
+  pills are `.wdx-pill` too) and builder.css's switch rows are `.wdx-exp .wdx-sw` (Browse's colour dots are `.wdx-sw`).
+  The stage row's height (`--wdx-main-h`) leaves room for the page's sticky section bar and the preview switch, so the
+  stage ends above the sticky footer in the first view. The icons rail (section 6, looks.js) is drawn: each section
+  head carries its icon (`.wdx-lk-si`, shown only under 120 px), the actions are round icon buttons, a section lists
+  pictures only; while a Looks form is open the shell gives the rail its full width. Dialogs (Write, shortcuts,
+  Characters, Share, Compare) use the page's dialog radius, backdrop and title size; tints of risk and accent colours
+  are mixed from the tokens so the colour-vision sets reach them.
+- Contract 1, editpremade-160 (Discord 1581164989178187916: edit a saved ready-made outfit such as SWAT; additions
+  only): host `takeEdit()`. index.js asks it at mount and after each `update()`, and loads the outfit it answers as
+  the draft in its own outfit slot (builder `load`, one undo step), so Write to save picks that slot. No event, module
+  export or text changes in the editor.
+- Contract 1, npcdress-160 (the owner: dress the NPC swap models in both wardrobes; additions only): host `npcLook(who)`,
+  `pickModel(who, id)`, `wearNow(who, kits)`, `wornNow(who)`, and `nowId` in `charLooks()`. The shell draws "Dressing
+  Lucia as Mandy" in the bar (`data-wdx-npc-tag`, not on tablets and phones) and at the top of Looks with the model
+  picker (`data-wdx-npc`, `data-wdx-model`: the own look and NPC swap's looks; Experimental, not tested on a PS5 yet)
+  and the clothing note; the Write sheet gains Wear it now for an NPC look (`data-wdx-wear-now`, `-wear-undo`). The 3D
+  view keeps the player's own model: the assets have no models of the game's other people (manifest `characters` holds
+  lucia and jason only). Words: dev_scratch/i18n/delta_160_npcdress.py.
+
+- Contract 1, wdxnext-160 (the default-readiness pass and the players' feedback, additions only):
+  - Wearing strip (builder): one low row of chips (about 56 px: picture, name, status, way of wearing, pinned and hidden
+    marks, a pointer's take-off cross). Favourite, hide, keep and take off, and how it's worn, moved into the selected
+    piece's details under the strip (Esc closes them). "Problems and options" and the comparison's lists fold under
+    buttons in the strip's head. The strip is one Tab stop (roving tabindex; arrows, Home, End, Delete). A piece with no
+    name says "Piece (no name yet)" and a way of wearing with no name "Style n"; codes only in the details or a tooltip.
+  - Shell: the Wearing strip sticks just above the sticky footer (`--wdx-foot-h`, measured), and the stage row leaves
+    room for it in the first view (`--wdx-main-h` 100dvh minus 28.5rem). Skip links ("Skip to": Looks, 3D view, Browse,
+    Wearing) are the editor's first Tab stop; F6 and Shift+F6 move between the areas (`AREAS`). Any element with
+    `data-wdx-rove` (reserved; a module names its group) keeps one of its buttons in the Tab order and moves with the
+    arrows, Home and End (the camera presets and tools, lighting's rail, Browse's categories, kinds and views, Looks'
+    actions and lists). Quick mode (`ctx.prefs` 'quick', the bar's switch, `data-wdx-quick` on `.wdx-shell`): no 3D
+    view, Browse in the stage's place. "Back to the classic editor" in the bar calls `host.close()`.
+  - viewer: `prefetch(ids)` (the web files' bytes of the tiles on view, lowest priority, PREFETCH_MAX), `pause(on)`
+    (Quick mode: no view, no loads; `dress()` keeps the list), `stats()` gains `pieces`, `loading`, `paused`, `camera`.
+    A take-off left from an older `dress()` removes only what nobody wants now (`stillGone`; the 1.59 stale take-off),
+    each `dress()` counts its own progress, a previewed piece put on keeps its preview until the piece is drawn, and a
+    small spinner shows after `BUSY_DELAY` while pieces load (the outfit stays drawn as it was).
+  - browse: a tile of a worn piece takes it off (`item:try` with `off`; Delete too); a change of what is worn redraws
+    the tiles' marks without making their pictures again; the tiles on view are fetched ahead; PREVIEW_DELAY 350.
+  - Words: dev_scratch/i18n/delta_160_wdxnext.py.
+
+- Contract 1, wardroberedo-162 (the owner: "cluttered and overwhelming", and Lucia and Jason "stiff"; done as lane H
+  across lanes A, B, E and H; no API removed, nothing the editor writes changed):
+  - Layout: the Looks rail column is gone. One side panel beside the stage (`div.wdx-side#wdx-side`, `data-wdx-side`)
+    holds Browse and Looks behind two tabs (`role="tab"`, `data-wdx-side-tab`, the store's `ui.panel` picks one; the
+    phone keeps its tab bar and sheet, the side panel's parts joining the editor's grid with `display: contents`). The
+    Wearing strip and the footer are one dock (grid areas `wear foot` side by side on desktop and compact, stacked on a
+    tablet): the status pills, Share and Write to save (the one primary action) at the strip's end; the footer's
+    "n pieces on." only speaks while nothing is on (`data-wdx-empty` on `.wdx-sum`). Under 1024 px the side panel is the
+    drawer (`data-wdx-drawer-toggle` controls `#wdx-side`). `ui.rail` is 'open' (phone 'closed'): Looks is drawn whole.
+  - Bar: who you dress, Play as another character, Undo and Redo, and one More menu (`data-wdx-more`, its panel
+    `data-wdx-more-p`): 3D quality, Quick mode (a switch), Keyboard shortcuts, Back to the classic editor, and on a phone
+    Play as another character. While Quick mode is on the bar shows it (`.wdx-quick-on`, also `button[data-wdx-quick]`).
+    The rail toggle and the Looks card ("Play as another character" with the faces) are gone; the NPC model picker
+    (`data-wdx-npc`, `data-wdx-model`) moved into the Characters sheet.
+  - Stage (lanes A and B): lighting's four keys are two buttons at the top inline-start corner, Lighting
+    (`data-wdx-lt-main`, its panel with three tabs, `data-wdx-lt-open` = mood, backdrop, lights) and Photo mode; the
+    camera bar is one dock at the floor: Camera presets (`data-wdx-cam-menu`, the seven presets with their keys and turn
+    and zoom in `data-wdx-cam-pop`), then Turntable, Idle animation (`data-wdx-idle`), Arms out and Reset view. The
+    stage is one of the page's night places on the light theme (ui/appearance.css), so its tools read on the dark booth.
+  - Idle animation (lane A, viewer-idle.js; since 1.64.0 also shared by the editor's Body sliders 3D preview,
+    slideranim-164): breathing, a weight shift (the thighs turn back, so the feet
+    stay planted), the head and arms moving a little, built over the standing pose; skinned clothes follow their bones,
+    grafted bones turn as the body's, strand hair and loose pieces follow their bone. No blink: the export's eyelids
+    are not rigged. On by default (`ctx.prefs` 'idle'; off by default on a software graphics driver), off with
+    prefers-reduced-motion and Arms out, held while the camera moves, frozen while the tab is hidden or the stage is off
+    the screen. viewer gains `holdPose(on)` (the still pose meanwhile, counted; renderTo, lighting.capture and Photo
+    mode use it) and `idle(on)`; `stats().idle`. `ctx.prefs` 'idleFps' fixes its frame rate (tests, slow machines).
+  - icons in ui/index.html: `i-wind`, `i-camera`, `i-dots`. Words: dev_scratch/i18n/delta_162_wardroberedo.py (2 texts).
+
+- Contract 1, wdxui-161 (the owner's look-and-feel refactor, done as lane H; styling and one markup change, no API,
+  event, data hook or text changes): one depth ladder for the editor (shell.css `--wdx-booth`, `--wdx-cut`,
+  `--wdx-raise`, `--wdx-ctl`, `--wdx-title`). Looks and Browse lose their own boxes and sit on the page's card; the
+  stage is the booth cut into it (lit from above, the character's tube along its top edge, lit again on a change of
+  who, the loading scanner on it); the Wearing strip is a tray cut into the card with its chips raised (no coloured
+  side bars: a piece that needs a look is tinted and keeps its word and icon). Panel titles, the Wearing title and the
+  character names use the display face. The bar's Lucia and Jason buttons carry the page's avatar art in the tube ring
+  (index.js shellHtml: an `<img alt="">` inside `.wdx-tube`, the button's name unchanged). A picked chip and the camera
+  preset in use are a lit key (light face, dark words); the camera presets and tools and lighting's rail are square
+  keys in dark tracks. `.wdx-stage` is a size container (`wdx-booth`): on a booth under 380 px lighting's rail folds
+  into a two by two square. Browse is 38% of the editor by default (at least 440 px, so its category list stays
+  beside the pieces), the Looks rail 208 to 264 px, the stage row `100dvh - 27.75rem`. On a phone the bar takes two
+  rows (Quick mode as its icon, its words for screen readers). Lanes A, B, D, E and F's stylesheets were edited in
+  this pass (viewer.css styling only). No new words.
 
 ## 16. Switch-over plan (later; not done in the preview)
 

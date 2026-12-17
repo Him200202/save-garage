@@ -3,7 +3,7 @@ Turkish of 1.56.0 plus the strings added since).
 
 Checks that the language is registered the way the other twelve are (ui/i18n.js's picker, left to right, words joined
 with a space), that ui/i18n/tr.json has every key the other language files share and nothing else, each with the same
-{n} placeholders as the English, the names the page keeps (Wockstar, Save Garage, PS5, GarlicSaves) kept, and no em dash; that
+{n} placeholders as the English, the names the page keeps (Wockstar, Wockstar, PS5, GarlicSaves) kept, and no em dash; that
 the wardrobe's garment names know Turkish (the game ships no Turkish text, so its own names stay English and Wockstar's
 descriptive ones are translated), and that the translator is credited."""
 import collections
@@ -21,7 +21,7 @@ import garmentnames_i18n as N  # noqa: E402
 
 LANGS_JS = JS.split('const LANGS = ', 1)[1].split(';', 1)[0]
 PAGE_LANGS = re.findall(r"\['([a-zA-Z-]+)', '([^']+)'\]", LANGS_JS)
-OTHERS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN']
+OTHERS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW']
 
 
 def load(code):
@@ -40,8 +40,8 @@ KEYS = set.intersection(*(set(load(c)) for c in OTHERS))
 class Registered(unittest.TestCase):
     def test_in_the_picker(self):
         self.assertIn(('tr', 'Türkçe'), PAGE_LANGS)
-        self.assertEqual(len(PAGE_LANGS), 14)                     # English and 13 translations
-        self.assertEqual(sorted(p.stem for p in I18N.glob('*.json')), sorted(OTHERS + ['tr']))
+        self.assertEqual(len(PAGE_LANGS), 16)                     # English and 15 translations
+        self.assertEqual(sorted(p.stem for p in I18N.glob('*.json')), sorted(OTHERS + ['tr', 'vi']))
 
     def test_left_to_right_with_spaces(self):
         rtl = JS.split('const RTL = new Set(', 1)[1].split(')', 1)[0]
@@ -71,7 +71,7 @@ class Translation(unittest.TestCase):
             self.assertNotIn('—', v, k)
 
     def test_kept_names(self):
-        for name in ('Wockstar', 'Save Garage', 'GarlicSaves', 'PS5', 'Xbox'):
+        for name in ('Wockstar', 'Wockstar', 'GarlicSaves', 'PS5', 'Xbox'):
             missing = [k for k, v in TR.items() if name in k and name not in v]
             self.assertEqual(missing, [], name)
 

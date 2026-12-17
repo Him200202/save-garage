@@ -28,7 +28,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 CORPUS = '/home/helm/projects/gta-6-save/backups/20261124-052755_session-20261124-052644/decrypted-original/'
 EARLY = CORPUS + 'sdimg_SAVEDATASARC0000/SARC0000'          # owns no Real Estate garage, 26 ledger entries
 MID = CORPUS + 'sdimg_SAVEDATASARC0004/SARC0004'            # owns none either, a full ledger (100 entries)
-EDITED = '/home/helm/projects/gta-6-save/saves/SARC0009'     # a played save four garages were given to with Save Garage
+EDITED = '/home/helm/projects/gta-6-save/saves/SARC0009'     # a played save four garages were given to with Wockstar
 
 
 def _col(content, vals):
@@ -124,7 +124,9 @@ def unown(b, *pids, **kw):
 
 
 def give(b, *pids, **kw):
-    return garage.apply(b, {'properties': dict({'give': ['%08x' % p for p in pids]}, **kw)})
+    # 1.62.0: a garage the game doesn't show (garage.py NOT_IN_GAME, the Ocean Beach garage) is given only with experimental
+    exp = {'experimental': True} if any(p in garage.NOT_IN_GAME for p in pids) else {}
+    return garage.apply(b, dict({'properties': dict({'give': ['%08x' % p for p in pids]}, **kw)}, **exp))
 
 
 def checking(b):
@@ -164,17 +166,19 @@ class GiveThenRemove(unittest.TestCase):
                     self.assertEqual((main['origin'], main['evidence'], main['experimental'], main['tested']), ('given', 'guids', True, False))
 
     def test_several_in_one_edit(self):
+        # 1.62.0: not the Ocean Beach garage any more, which is given only with experimental (garage.py NOT_IN_GAME)
+        SECOND = 0x4b6dc92f
         b = fresh()
-        g, _ = give(b, PERSISTENCE, MITCHEL, OCEAN)
+        g, _ = give(b, PERSISTENCE, MITCHEL, SECOND)
         self.assertEqual(sum(garage._sg_entry(e) for e in checking(g)), 3)
-        r, _ = unown(g, PERSISTENCE, MITCHEL, OCEAN)
+        r, _ = unown(g, PERSISTENCE, MITCHEL, SECOND)
         self.assertEqual(money.repad(r), b)
         r2, _ = unown(g, MITCHEL)                                   # one of three: the newest $0 entry goes
         ids = [e[money.K_ENTRY] for e in checking(r2) if garage._sg_entry(e)]
         self.assertEqual(ids, [31, 32])
         p = {x['id']: x for x in garage.read(r2)['properties']}
         self.assertFalse(p['%08x' % MITCHEL]['owned'])
-        self.assertTrue(p['%08x' % PERSISTENCE]['owned'] and p['%08x' % OCEAN]['owned'])
+        self.assertTrue(p['%08x' % PERSISTENCE]['owned'] and p['%08x' % SECOND]['owned'])
 
     def test_every_record_changed_is_in_the_log(self):
         g, _ = give(fresh(), PERSISTENCE)
@@ -271,7 +275,7 @@ class Refusals(unittest.TestCase):
         self.assertIn('phone list', detail)
 
     def test_bought_in_the_game(self):
-        # mounted the game's way (no Save Garage GUID block) with its purchase in a full history: bought, so it stays
+        # mounted the game's way (no Wockstar GUID block) with its purchase in a full history: bought, so it stays
         b = make_save(props=[(PERSISTENCE, 40)], ledger=[game_entry(1, 100, 50000), purchase(2, 34000, 16000)], po=1)
         r = next(p for p in garage.read(b)['properties'] if p['id'] == '%08x' % PERSISTENCE)['removal']
         self.assertEqual((r['origin'], r['evidence'], r['why']), ('bought', 'paid_entries', 'not_given_by_save_garage'))
@@ -292,7 +296,7 @@ class Refusals(unittest.TestCase):
         self.assertEqual((r['origin'], r['evidence'], r['removable']), ('given', 'full_history', True))
         out, _ = unown(b, PERSISTENCE)
         self.assertFalse(next(p for p in garage.read(out)['properties'] if p['id'] == '%08x' % PERSISTENCE)['owned'])
-        # and the $0 entries Save Garage wrote, one for each garage owned
+        # and the $0 entries Wockstar wrote, one for each garage owned
         b2 = make_save(props=[(PERSISTENCE, 40)], ledger=[game_entry(i + 1, 100, 1000) for i in range(99)]
                        + [json.loads(garage._ledger_entry(100, 1000))], po=1)
         r2 = next(p for p in garage.read(b2)['properties'] if p['id'] == '%08x' % PERSISTENCE)['removal']
@@ -388,7 +392,7 @@ class Page(unittest.TestCase):
                  'That garage can’t be removed: the story or an edition gives it.',
                  'A car belongs to that garage. Move it to another garage in the game first, then download the save again.',
                  'That garage stays: the save doesn’t show that Wockstar gave it, so it may have been bought in the game.')
-        self.assertEqual(len(self.LANGS), 13)
+        self.assertEqual(len(self.LANGS), 15)
         for w in words:
             self.assertIn(w, self.APP, w)
             for code, d in self.LANGS.items():

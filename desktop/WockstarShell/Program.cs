@@ -22,7 +22,7 @@
 //   * WOCKSTAR_LIFELINE=stdin              : the engine exits when this shell
 //     goes away (crash or force-quit included) — the pipe's read end is the
 //     engine's stdin, and this shell keeps the write end.
-//   * WOCKSTAR_SHELL=windows/1.58.0        : this shell's real version, reported in the UI state
+//   * WOCKSTAR_SHELL=windows/1.64.0        : this shell's real version, reported in the UI state
 //     and checked against a release's shellMin (engine/updater.py).
 //   * WOCKSTAR_DESKTOP=1                   : per-user data folder, Quit button.
 //   * /api/quit (the UI's Quit button) makes the engine exit; this shell
@@ -62,7 +62,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 internal static class Program
 {
-    internal const string Version = "1.58.0";   // the shell's own version (WOCKSTAR_SHELL, shellMin checks)
+    internal const string Version = "1.64.0";   // the shell's own version (WOCKSTAR_SHELL, shellMin checks)
     // Local (per-session) namespace: Global\ would need admin privilege.
     private const string MutexName = "WockstarApp";
 
@@ -560,7 +560,7 @@ internal sealed class ShellForm : Form
 /// no path here writes to versions\ or the install's pinned\ except
 /// EnsurePinned re-seeding a missing or damaged pin.
 ///
-/// Rollback makes ZERO network calls: no GitHub, no Save Garage, no
+/// Rollback makes ZERO network calls: no GitHub, no Wockstar, no
 /// GarlicSaves. It works even if every external service is gone, as long
 /// as previous\ is on the disk. The swap itself never touches the network
 /// either; only the engine's update *check/download* does.

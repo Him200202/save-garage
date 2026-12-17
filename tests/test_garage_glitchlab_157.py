@@ -1,6 +1,6 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Merge Cars' Workbench, 1.57.0: Stickers, stacked liveries, aircraft and boat liveries, "every car" and the Glitch lab
-(wheel and window glitches, glitch roulette). From expcodes' My Mods fork (github.com/expcodes/save-garage, my-mods
+(wheel and window glitches, glitch roulette). From expcodes' fork (github.com/expcodes/save-garage, my-mods
 branch, 1.56.0 updates 1 to 3), ported with credit; every list is built from Save Garage's own 3D data and the save's
 catalogue. Checked in Node.js on the page's own code with the rest of the page stubbed:
 
@@ -12,7 +12,7 @@ catalogue. Checked in Node.js on the page's own code with the rest of the page s
 - taking things off every car drops the words saved earlier, but never a word of the car's own model;
 - the roulette gives each writable car a different test; the wheel glitches are offered only where the data has their
   words;
-- the static wiring: the Workbench tabs, every new pm-* action has a branch, the credit, the 13 languages."""
+- the static wiring: the Workbench tabs, every new pm-* action has a branch, the credit, the 14 languages."""
 import json
 import pathlib
 import re
@@ -23,7 +23,7 @@ import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UI = ROOT / 'ui' / 'app.js'
-LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr']
+LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr']
 
 SCRIPT = r"""
 const assert = require('node:assert/strict');
@@ -31,7 +31,7 @@ const js = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const take = (a, b) => { const i = js.indexOf(a), j = js.indexOf(b, i); if (i < 0 || j < 0) throw new Error('no ' + a); return js.slice(i, j); };
 const esc = x => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const T = x => x, ic = n => `<i data-ic="${n}"></i>`, nf = new Intl.NumberFormat('en'), riskTag = () => '<span class="risk"></span>';
-const PM_BADGE = '<span class="pm-badge">My Mods</span>';
+const PM_BADGE = '';
 const document = {addEventListener() {}};
 let EXP = false, confirms = 0;
 const confirm = () => { confirms++; return true; };
@@ -66,9 +66,9 @@ const pmAfter = (s, car) => { afters++; pmDropEmpty(s.file, car); }, mmKeep = ()
 const geSource = () => ({gv: {mods: {}, configs: {}}});
 const pmWords = (car, src, m) => ({put: [m.part], drop: []});
 const gaArt = () => false, gaPicImg = () => '<img>';
-eval(take('  // MY MODS 1.57.0: the wheel and window glitch presets (PM_PRESETS above)', '  // MY MODS: PRESET EDITOR') +
-  take('  const PM_PRESETS = [', '  // MY MODS: RANDOMIZE') +
-  take('  // ---- MY MODS 1.57.0: STICKERS, STACKED LIVERIES', '  // MY MODS: what this car has from My Mods') + `
+eval(take("  // EXPCODES' FORK 1.57.0: the wheel and window glitch presets (PM_PRESETS above)", "  // EXPCODES' FORK: PRESET EDITOR") +
+  take('  const PM_PRESETS = [', "  // EXPCODES' FORK: RANDOMIZE") +
+  take("  // ---- EXPCODES' FORK 1.57.0: STICKERS, STACKED LIVERIES", "  // EXPCODES' FORK: what this car has from expcodes' fork") + `
   const s = {file: 'f'}, car = {kind: 'car', v: S.garage.f.vehicles[0], model: 'c1e908d2', id: 'v:00000001'};
   // the aircraft and boat liveries: from the data's classes and livery slots, aircraft first; never a road car's
   const gl = mmGlPresets();
@@ -153,13 +153,15 @@ class Wiring(unittest.TestCase):
         self.assertIn("stk: () => pmPanel(s, car, src, 'stk')", mm)
         self.assertIn("lab: () => pmPanel(s, car, src, 'lab')", mm)
         handled = set(re.findall(r"'(pm-[a-z0-9-]+)'", self._fn_body('pmAct')))
-        block = self.app[self.app.index('  // ---- MY MODS 1.57.0: STICKERS, STACKED LIVERIES'):self.app.index('  // MY MODS: what this car has from My Mods')]
+        block = self.app[self.app.index("  // ---- EXPCODES' FORK 1.57.0: STICKERS, STACKED LIVERIES"):self.app.index("  // EXPCODES' FORK: what this car has from expcodes' fork")]
         rendered = set(re.findall(r'data-act="(pm-[a-z0-9-]+)"', block))
         self.assertTrue(rendered)
         self.assertEqual(sorted(rendered - handled), [])
 
     def test_no_pack_data(self):
-        self.assertNotIn('mm-hq', self.app)
+        # the high-quality car files (ui/mm-hq) are imported on each PC (engine/mmhq.py), never in the repo or a package
+        self.assertIn('/ui/mm-hq/', (ROOT / '.gitignore').read_text('utf-8'))
+        self.assertIn('rm -rf "$1/ui/mm-hq"', (ROOT / 'scripts' / 'package_release.sh').read_text('utf-8'))
         self.assertNotIn('cloudhexer', self.app.lower())
         self.assertNotIn('MM_LIV_COL', self.app)          # the fork's colour list, measured from files we don't use
 
@@ -169,7 +171,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('STICKERS, STACKED LIVERIES, AIRCRAFT AND BOAT LIVERIES, EVERY CAR AND THE GLITCH LAB. From', self.app)
 
     def test_strings_in_all_thirteen_languages(self):
-        block = self.app[self.app.index('  // ---- MY MODS 1.57.0: STICKERS, STACKED LIVERIES'):self.app.index('  // MY MODS: what this car has from My Mods')]
+        block = self.app[self.app.index("  // ---- EXPCODES' FORK 1.57.0: STICKERS, STACKED LIVERIES"):self.app.index("  // EXPCODES' FORK: what this car has from expcodes' fork")]
         keys = set(re.findall(r"T\('((?:[^'\\]|\\.)*)'\)", block))
         keys |= set(re.findall(r"\['(?:big|w|wh|wh2|combo)', '((?:[^'\\]|\\.)*)'\]", block))
         keys |= set(re.findall(r"const (?:MM_X_OFF|MM_X_NOTE) = '((?:[^'\\]|\\.)*)'", block))

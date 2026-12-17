@@ -301,8 +301,8 @@ class ShippedPiecesTests(unittest.TestCase):
             self.assertIn(updater.PINNED_ZIP_SHA256, (ROOT / f).read_text(), f)
 
     def test_shell_version_and_the_always_there_menu(self):
-        self.assertIn('Version = "1.58.0"', PROGRAM)
-        self.assertIn('<Version>1.58.0</Version>',
+        self.assertIn('Version = "1.64.0"', PROGRAM)
+        self.assertIn('<Version>1.64.0</Version>',
                       (ROOT / 'desktop/WockstarShell/WockstarShell.csproj').read_text())
         for want in ('MenuStrip', '"Version"', 'webview2-1.55.0', 'VerifyStaged', 'EnsurePinned',
                      'config-before-switch.json', 'Str(apply, "to") == stagedVersion',
@@ -326,7 +326,7 @@ class ShippedPiecesTests(unittest.TestCase):
             td = Path(td)
             (td / 'engine').mkdir()
             (td / 'engine' / 'app.py').write_text("VERSION = '1.58.0'\n")
-            for mod in ('updater.py', 'ed25519.py'):   # the gate runs the REAL parse_sums
+            for mod in ('updater.py', 'ed25519.py', 'stdfds.py'):   # the gate runs the REAL parse_sums
                 shutil.copy(ROOT / 'engine' / mod, td / 'engine' / mod)
             shutil.copytree(ROOT / 'desktop', td / 'desktop')
             rel = td / 'build_out' / 'release'
@@ -386,7 +386,6 @@ class ShippedPiecesTests(unittest.TestCase):
                     line + ' \n',                      # trailing space
                     line.upper().replace('WOCKSTAR', 'Wockstar') + '\n',   # upper-case hash
                     '%s  %s\n' % ('a' * 63, name),      # short hash
-                    '%s  SaveGarage-1.58.0-windows-x64.zip\n' % ('a' * 64),
                     '%s  Wockstar-1.58-windows-x64-app.zip\n' % ('a' * 64),
                     line + '\n' + '%s  Wockstar-1.59.0-macos.zip\n' % ('b' * 64),  # two versions
                     line + '\n' + line + '\n',            # duplicate
@@ -452,7 +451,7 @@ class ShippedPiecesTests(unittest.TestCase):
             made = run('write-build-json', ROOT / 'engine' / 'app.py', out, '1.58.0')
             self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
             self.assertEqual(out.read_text(), json.dumps(
-                {'flavour': 'windows-app', 'version': '1.58.0',
+                {'flavour': 'windows-app', 'version': '1.64.0',
                  'wockstar': True, 'shellMin': '1.58.0'}))
             blank = Path(td) / 'app.py'
             blank.write_text('# no version here\n')

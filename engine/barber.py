@@ -35,8 +35,8 @@ each an 8-hex id, any of them left out)
   kits after the hair colour). A beard colour swaps its item kit and its four shade kits (or only the four, where the
   save holds only those).
   A story kit (storyhair.STYLES, JASON_STYLES, BEARDS, BROWS, LASHES, and Lucia's story colour b9691420): the kits
-  only, as storyhair writes a story style: the inventory stays as it is (no barber sells them, so no row is the game's
-  way).
+  only, as storyhair writes a story style: no row is added (no barber sells them, so no row is the game's way), and
+  (1.60.0) a hairstyle of Lucia's takes her hairstyle row out (STORY STYLES AND THE HAIRSTYLE ROW below).
   Differences from the game, all three in the order of things: the new row keeps the old row's place among the
   wardrobe's rows (the game puts it last), a kit keeps its place in a record (the game moves it after the other hair
   kit), and every look record changes at once (the game changes the base look first). So this isn't byte for byte what
@@ -48,7 +48,9 @@ each an 8-hex id, any of them left out)
 REFUSED (FeatureError, nothing written)
   bad_request; not_offered (an id this version doesn't offer, or another character's: "That hairstyle is Jason's");
   barber_layout (the character's look entry can't be read, or every look with hair had to be skipped; detail as
-  storyhair's REASONS); barber_no_hair (no look record of theirs holds hair, so there is nothing to put it on); several_rows (more than one inventory row at that slot, which
+  storyhair's REASONS); barber_no_hair (no look record of theirs holds hair, so there is nothing to put it on);
+  barber_look_hair, barber_look_face (1.61.0: the hair is another character's look's, HAIR FROM A CHARACTER LOOK);
+  several_rows (more than one inventory row at that slot, which
   only an edited save has: Tools & hair's Remove button clears them); items_layout, item_limit, guid_overflow;
   verify_failed. A single look that can't be read safely (an odd kit, two brows or lashes, a beard colour this version
   doesn't know) is skipped and listed, the others are changed.
@@ -57,7 +59,7 @@ TWO HAIR COLOURS OR TWO HAIRSTYLES IN ONE LOOK (1.58.0, Discord #support, 1.57.0
 two_colours (record 3db5f65a)")
   No save on the development machine holds them (114 read on 11 Dec 2026, the community play-as saves among them),
   and Character looks doesn't put them there (the record's own hair kits come out before the character's go in;
-  charlooks.reskin). My Mods' Character glitches did (mmchar.py, which now replaces a colour): its 'add' put a kit
+  charlooks.reskin). Character glitches (from expcodes' fork) did (mmchar.py, which now replaces a colour): its 'add' put a kit
   into every look beside what was there, so a hair colour added that way gave every look two. Until 1.58.0 a hair colour picked here skipped each such look
   ("two_colours"), and with every look skipped the whole save failed (barber_layout). Now a hairstyle or hair colour
   picked for such a look leaves one: the first of them takes the new kit and the others come out (DOUBLED; the log's
@@ -90,16 +92,75 @@ BEARD RESET ({'jason': {'beardReset': true}}, with or without picks; experimenta
   Remove button's write, tested on a PS5 by players). Then a beard picked in the same edit goes on as above. Nothing
   else changes; a save with neither problem is left as it is.
 
+STORY STYLES AND THE HAIRSTYLE ROW (1.60.0, hairfix; charlooks.py THE BARBER'S HAIRSTYLE ROW has the evidence)
+  A player: Chapter 2 waves picked in Wockstar, then a save in the game, and Lucia's hair is back to a ponytail with
+  her face full of piercings. Until 1.60.0 a story style left her hairstyle row as it was, so the save held a bought
+  style in the inventory and another in her looks. No game-written save on hand has that: every one with a row wears
+  its style, and every one with a story style (or another character's hair) has no row; one player's slots show the
+  game taking the row out when the story gave her Chapter 2 waves. So a story or other characters' hairstyle picked
+  for Lucia (here or in Story hairstyles, storyhair.py) also takes her one hairstyle row out (cut_style: items.py's
+  Remove write and its checks), once every look with hair holds the style; the log says 'styleRow' 'out' and which
+  item. The colour row stays (the working saves keep theirs). A row with rows under it is left; the log says so (and
+  several rows, until 1.60.0: SEVERAL HAIRSTYLE ROWS below). Picking a barber style afterwards puts a row back, as
+  buying one does. Not tested on a console yet. Jason's story styles keep his row (no save on hand shows what the game
+  does there).
+
+SEVERAL HAIRSTYLE ROWS (1.60.0, piercings; vitherenegade, Discord thread 1581357668646256793, about 1.59.x on a PS5:
+  "full face piercings during NPC swaps as well as a ponytail", and the same "during hairstyle changes to Lucia in Save
+  Garage"; the same player's earlier report was the piercings an older "Add everything" leaves, lookrepair.py SHOP
+  PIERCINGS; no save of theirs is on hand)
+  Until 1.60.0 a look with Hair and a story style left the hairstyle rows as they were when there was more than one
+  (the log said so and pointed at the Remove button), so a save with an older "Add everything" (6 hairstyle rows in
+  saves/SARC0000 (2)), or a second row the Wardrobe's Hair category added (items.py ONE HAIR ROW), kept rows naming
+  hair she doesn't wear beside the look's hair: the shape the fix above takes out, left in exactly the saves most
+  likely to show it. Every game-written save holds one row at most (items.py's 69-save count), so cut_style now takes
+  them all out together (items.py's Remove write, one edit for every row, checked the same way), but the first row
+  naming a hairstyle the look writes. The log names them ('styleItems' and a note). They have no copy to put back:
+  Put back leaves them out, and the barber sells them again. A barber style picked with several rows is still refused
+  (several_rows): which of them the game would keep isn't known. Over the 77 distinct saves on the development machine
+  (12 Dec 2026, read only), a look with Hair, a Story hairstyle and a Barber story style now leave no row beside hair
+  the barber doesn't sell in any of them; before, the one save with several rows kept all six each time.
+
 OTHER CHARACTERS' HAIR (1.57.0, Discord: "is there a hash code for the long straight NPC hair to use on Lucia?")
   Lucia's hairstyles also list storyhair.NPC_STYLES, long straight hair other characters on her body wear (source
   'npc'), written as a story style is: the kit only, in each look with hair, her inventory left as it is. No player's
   save has held one, so like everything here they need the Experimental options switch; the page says so.
+
+HAIR FROM A CHARACTER LOOK (1.61.0, GitHub #400: with Vicki's look on Lucia the hair colour was refused with "Play past
+  the prologue, save, and try again")
+  Character looks (charlooks.py) puts another character's hair kit in her looks (Vicki's bun 49ac91c5), and until
+  1.61.0 the Barber knew no such kit as hair: every look read as holding none, so the whole Barber refused with
+  barber_no_hair, whose words are about a save from before the prologue. Now a kit with the role 'hair' in the look
+  data (charlooksdata.ROLES, charlooksnpc.ROLES: LOOK_HAIR) is a hairstyle here too:
+   * a hair colour goes on as on any look when the look holds a hair colour kit the Barber writes: the working Vicki,
+     Mandy, Sexyy Red and Valentina saves (charlooks.py WHAT A WORKING SAVE HOLDS, PS5 and Xbox) hold the look's hair
+     with the barber's Light Blonde 18661102, and the pick swaps that kit for the new one in place, the shape those
+     saves already have, with the colour row as for any colour;
+   * a look whose hair holds no such kit (most looks made from the game's data: their hair colour is the character's
+     own colour kits, which no barber sells) is skipped for a colour, because which colour the game would wear with a
+     barber colour beside them isn't known (the outfit she wears, 9d26590d, holds the look's hair and no colour in
+     the working saves: it is skipped too and keeps that shape); with every look skipped the pick is refused as
+     barber_look_hair, whose
+     words say why (put the character's own look back, or pick a Barber hairstyle first). read()'s 'lookHair' says
+     so ahead ({'recolour': false}), and the page says it in the colour section;
+   * a hairstyle replaces the look's hair kit in place, as it replaces any style; a colour picked with it then goes on
+     as on a barber style;
+   * a character whose looks hold another character's face and no hair the Barber knows is barber_look_face, not
+     barber_no_hair (whose words are about a save from before the prologue).
+  Not tested on a PS5, like the rest here.
+  1.62.0 (vickihair-162; charlooks.py VICKI'S HAIR COLOUR: "her hair ... just stays black"): the render-cache entry of
+  Vicki's bun held the hair data's fixed tint (0), so the colour this swapped in never showed. Character looks now
+  writes that entry with 255; a hair colour picked here for a character whose cache still holds the old entry (a look
+  written before 1.62.0, the working Vicki save itself) gives it 255 too (charlooks.hair_tints: those three numbers of
+  that entry, nothing else in the cache), and the log lists it ('hairTint'). Not tested on a console yet.
 """
 import copy
 import json
 import re
 
 import barberdata as BD
+import charlooksdata as CLD
+import charlooksnpc as CLN
 import featurelib as fl
 import guns
 import hairdata
@@ -161,6 +222,20 @@ BROW_IDS = {_i(i) for i, _, _, _ in SH.BROWS}
 LASH_IDS = {_i(i) for i, _, _, _ in SH.LASHES}
 ALL_STYLES = {_i(i) for i in BD.ALL_STYLES}
 ALL_COLOURS = {_i(i) for i in BD.ALL_COLOURS}
+# 1.61.0 (GitHub #400, HAIR FROM A CHARACTER LOOK): the hair kits Character looks puts on (Vicki's bun 49ac91c5 among
+# them), never a kit storyhair rules out as hair
+LOOK_HAIR = frozenset(h for h in ({_i(k) for k, r in CLD.ROLES.items() if r == 'hair'}
+                                  | {_i(k) for k in CLN.ROLES.get('hair', '').split()})
+                      if not SH._never_hair(h, SH.STYLE_SLOT))
+# another character's face (Character looks): a look with one and no hair known here is barber_look_face, not no_hair
+_HEADS = {k for k, r in CLD.ROLES.items() if r == 'head'} | set(CLN.ROLES.get('head', '').split())
+LOOK_HEADS = {w: frozenset(_i(k) for k in _HEADS if k not in CLD.OWN[w]) for w in ('lucia', 'jason')}
+
+
+def _look_hair(h):
+    """Whether a style kit is a Character looks hair kit the Barber doesn't otherwise know (no barber, story or game
+    hairstyle)."""
+    return h in LOOK_HAIR and not (SH.is_style(h) or h in ALL_STYLES)
 NAMES = {**BD.NAMES, **{i: n for i, n, _, _ in SH.STYLES + SH.JASON_STYLES + SH.BEARDS + SH.BROWS + SH.LASHES + SH.NPC_STYLES},
          '%08x' % STORY_COLOUR: 'Story dark'}
 for _shop, (_worn, _) in BEARD_COLOUR_WORN.items():                # the worn beard colour reads as the barber's name
@@ -264,7 +339,7 @@ def swatch(h):
 KIT = SH.KIT
 TOKEN_AT = SH.TOKEN_AT
 # 1.58.0 (Discord #support, 1.57.0 Windows: "save_barber_layout / two_colours (record 3db5f65a)"): the kinds a look may
-# hold twice after another edit (My Mods' Character glitches adds a kit to every look beside the one there; a play-as
+# hold twice after another edit (Character glitches (from expcodes' fork) adds a kit to every look beside the one there; a play-as
 # save made by hand may too). The game wears one, and which one isn't known; a pick of that kind leaves one, the new one.
 DOUBLED = ('style', 'colour', 'beard')            # 1.58.0: a beard too (ONE BEARD AGAIN in the docstring)
 
@@ -312,7 +387,7 @@ def _kind(who, h):
             return 'brows'
         if h in LASH_IDS:
             return 'lashes'
-    if SH.is_style(h) or h in ALL_STYLES:
+    if SH.is_style(h) or h in ALL_STYLES or h in LOOK_HAIR:      # 1.61.0: a Character looks hair kit too
         return 'style'
     if h in ALL_COLOURS or h == STORY_COLOUR or (who == 'lucia' and SH.is_colour(h)):
         return 'colour'
@@ -353,12 +428,27 @@ def _records(t, who):
             kd = _kind(who, h)
             if kd:
                 by.setdefault(kd, []).append(n)
+            elif h in LOOK_HEADS[who]:                      # 1.61.0: another character's face (Character looks)
+                by.setdefault('lookHead', []).append(n)
         out.append({'slot': slot, 'odd': odd, 'kits': kits, 'by': by, 'at': rm[K_KITS]})
     return out
 
 
 def _has_hair(r):
     return bool(r['by'].get('style'))
+
+
+def _look_hair_only(r):
+    """1.61.0 (HAIR FROM A CHARACTER LOOK): whether a look's hair is a Character looks hair kit with no hair colour kit
+    the Barber writes, so a hair colour can't go on safely."""
+    st = [r['kits'][i][0] for i in r['by'].get('style') or [] if r['kits'][i]]
+    return bool(st) and all(_look_hair(h) for h in st) and not r['by'].get('colour')
+
+
+def _look_hair_error(who, recs, code='barber_look_hair'):
+    sl = next((r['slot'] for r in recs if r['slot'] is not None and (_has_hair(r) or r['by'].get('lookHead'))), None)
+    return fl.FeatureError(code, "%s's hair comes with another character's look (record %s)"
+                           % (P.NAME[who], '%08x' % sl if sl is not None else '?'))
 
 
 def _current(recs, kind):
@@ -428,8 +518,17 @@ def read(b):
                 h = BC_SUBS.get(sub) if sub is not None else None
             if h is not None:
                 c['current'][kind] = {'id': '%08x' % h, 'name': name(h)}
+        # 1.61.0 (HAIR FROM A CHARACTER LOOK): another character's hair, and whether a hair colour can go on it
+        look = [r for r in hair if any(_look_hair(r['kits'][i][0]) for i in r['by'].get('style') or [] if r['kits'][i])]
+        if look:
+            # the outfit she wears holds the look's hair without a colour in the working saves: it is skipped, the
+            # looks that hold the colour change
+            c['lookHair'] = {'recolour': any(not _look_hair_only(r) for r in hair)}
+            if 'style' in c['current'] and _look_hair(_i(c['current']['style']['id'])):
+                c['current']['style']['look'] = True
         if not hair:
-            c['problem'] = 'barber_no_hair'
+            c['problem'] = ('barber_look_face' if any(r['by'].get('lookHead') for r in recs if not r['odd'])
+                            else 'barber_no_hair')
         if invs is not None:
             try:
                 st = _state(invs, who)
@@ -438,6 +537,9 @@ def read(b):
                         c['rows'][kind] = ['%08x' % r['item'] for r in _rows(st, SLOT[kind])]
                 if who == 'jason':
                     c['rows']['chest'] = ['%08x' % r['item'] for r in _rows(st, CHEST_SLOT)]
+                n = piercing_rows(st)                  # 1.60.0 (piercings): the page warns past PIERCINGS_MAX
+                if n:
+                    c['piercingRows'] = n
             except fl.FeatureError as e:
                 c['rowsProblem'] = str(e)
         if who == 'jason':                             # 1.58.0: what keeps the game's barber from changing his beard
@@ -445,6 +547,22 @@ def read(b):
             looks = [x['record'] for x in c['doubled'] if x['kind'] == 'beard']
             c['beardStuck'] = {'rows': rows, 'looks': looks} if rows or looks else None
     return out
+
+
+# 1.60.0 (piercings; vitherenegade, Discord thread 1581357668646256793: full face piercings on Lucia after NPC swaps and
+# hairstyle changes): the face piercings the shop sells are main-list rows of hers (lookrepair.py SHOP PIERCINGS). The
+# game-written saves on hand hold 0 to 5; an older "Add everything", or the Piercings category's Add all, put all 28 in,
+# and every save with stray face piercings in her looks holds all 28. Players see them come on with a hair change, so
+# the Barber and the look parts (while Hair is ticked) say how many she owns past this many and point to the Remove
+# button.
+PIERCINGS_MAX = 5
+
+
+def piercing_rows(st):
+    """How many of the catalogue's face piercings (main-list rows under the wardrobe, items.py's Remove takes them) an
+    inventory state (_state) holds."""
+    return sum(1 for r in st.view['rows'] if r['list'] == 1 and r['parent_guid'] == st.wardrobe
+               and (items.ITEMS.get(r['item']) or {}).get('k') == 'piercing')
 
 
 # ---------------------------------------------------------------- the request
@@ -530,6 +648,8 @@ def _plan_record(who, r, picks):
                 swaps.append((r['kits'][i][3], kits[i][0], new))
                 exp[i] = (new, kits[i][1])
             drops += ix[1:]                                # 1.58.0: two colours (or styles) in one look: one is left
+        elif kind == 'colour' and _look_hair_only(r) and not any(k == 'style' for k, _ in picks):
+            raise ValueError('look_hair')                  # 1.61.0: a look's own hair colour; HAIR FROM A CHARACTER LOOK
         elif kind in ('colour', 'beard'):
             anchor = (by.get('style') or [-1])[-1] if kind == 'colour' else after_hair
             inserts.append((anchor, [new]))
@@ -551,6 +671,8 @@ def _plan_looks(t, who, picks):
     recs = _records(t, who)
     hair = [r for r in recs if _has_hair(r)]
     if not hair:
+        if any(r['by'].get('lookHead') for r in recs if not r['odd']):
+            raise _look_hair_error(who, recs, 'barber_look_face')   # 1.61.0: another character's look, not a save before the prologue
         odd = next((r for r in recs if r['odd']), None)
         raise fl.FeatureError('barber_no_hair', '%s (record %s)' % (odd['odd'], '%08x' % odd['slot'] if odd['slot'] is not None else '?') if odd else None)
     plan = {'swaps': [], 'inserts': [], 'drops': [], 'expected': {}, 'skipped': [], 'changed': [], 'merged': [],
@@ -587,6 +709,8 @@ def _plan_looks(t, who, picks):
             plan['changed'].append(r['slot'])
     if not plan['changed'] and plan['skipped'] and len(plan['skipped']) == len(hair):
         sl, why = plan['skipped'][0]                   # every look with hair skipped: nothing can be changed safely
+        if any(w == 'look_hair' for _, w in plan['skipped']):
+            raise _look_hair_error(who, [r for r in hair if r['slot'] == sl] or hair)
         raise fl.FeatureError('barber_layout', '%s (record %s)' % (why, '%08x' % sl if sl is not None else '?'))
     return plan
 
@@ -874,6 +998,17 @@ def _apply_picks(b, picks):
         plans[who] = _plan_looks(lt0, who, ps)
     lt = _write_looks(lt0, plans)
     _verify_looks(lt0, lt, plans)
+    # 1.62.0 (vickihair-162, HAIR FROM A CHARACTER LOOK): a hair colour also gave a look's hair entry still at the
+    # fixed tint 255, so the colour showed. 1.64.0 (vickihair-164): charlooks.HAIR_TINT is now empty (Vicki's bun draws
+    # its own magenta/black two-tone at tint 0; forcing 255 showed the wrong Light Blonde), so hair_tints returns no
+    # change and this step is inert - kept as generic machinery should another hair ever need it.
+    import charlooks as CL                            # here: charlooks imports this module
+    tint = {}
+    for who, ps in by_who.items():
+        if any(kind == 'colour' for kind, _ in ps):
+            lt, fixed = CL.hair_tints(lt, who)
+            if fixed:
+                tint[who] = fixed
     # 2. the inventory rows of the barber items
     rows = {}
     for who, ps in by_who.items():
@@ -885,6 +1020,20 @@ def _apply_picks(b, picks):
     if rows:
         _, invs = guns._inventories(it0)
         it, notes = _write_rows(it0, invs, rows)
+    # 3. (1.60.0, hairfix) a story or other characters' hairstyle for Lucia takes her barber hairstyle row out: the game
+    # keeps none beside hair the barber doesn't sell (STORY STYLES AND THE HAIRSTYLE ROW)
+    cut, several = {}, {}
+    for who, kind, o in picks:
+        if who in STORY_CUT and kind == 'style' and not o['row']:
+            it2, kept, why = cut_style(it, who, {o['wears']})
+            if kept is not None:
+                if cut_style(it2, who)[1] is not None:            # the same edit again changes nothing
+                    raise fl.FeatureError('verify_failed')
+                it, cut[who] = it2, kept['item']
+                if kept.get('several'):                           # 1.60.0 (piercings): all of them came out
+                    several[who] = kept
+            elif why in ('several', 'kids', 'layout'):
+                cut[who] = why
     if lt == lt0 and it == it0:
         return b, []
     if lt != lt0:
@@ -907,6 +1056,8 @@ def _apply_picks(b, picks):
             raise fl.FeatureError('verify_failed')
         if o['row'] and c['rows'].get(kind) != [o.get('rowItem') or o['id']]:
             raise fl.FeatureError('verify_failed')
+        if kind == 'style' and HEX8.match(cut.get(who, '')) and c['rows'].get('style'):
+            raise fl.FeatureError('verify_failed')
     log = []
     for who, ps in by_who.items():
         before = next(x for x in read(b)['characters'] if x['key'] == who)['current']
@@ -921,6 +1072,183 @@ def _apply_picks(b, picks):
                                                                   ', '.join(name(h) or '%08x' % h for h in hs))
                                    for sl, k, hs in p.get('merged', []) if k == kind],
                         'experimental': True})
+            if kind == 'colour' and who in tint:            # 1.62.0 (vickihair-162): the look's hair entry given 255
+                log[-1]['hairTint'] = tint[who]
+            if kind == 'style' and who in cut:              # her barber hairstyle row (1.60.0)
+                if HEX8.match(cut[who]):
+                    log[-1]['styleRow'], log[-1]['styleItem'] = 'out', cut[who]
+                    if who in several:
+                        log[-1]['styleItems'] = several[who]['items']
+                        log[-1]['note'] = several_note(log[-1]['label'], who, several[who])
+                else:
+                    log[-1]['styleRow'] = 'kept'
+                    log[-1]['note'] = ROW_KEPT % (log[-1]['label'], P.NAME[who], ROW_WHY[cut[who]])
     if log:
         log[0]['bytes'] = len(out) - len(b)
     return out, log
+
+
+# ---------------------------------------------------------------- the hairstyle row out and back
+# (charlooks.py THE BARBER'S HAIRSTYLE ROW; 1.59.0 for Jason's looks, 1.60.0 for Lucia's looks and her story styles here
+# and in storyhair.py: the game keeps no hairstyle row beside hair the barber doesn't sell, module docstring STORY STYLES
+# AND THE HAIRSTYLE ROW)
+STYLE_SLOT = SLOT['style']
+ROW_TOKEN = re.compile(r'^(-?\d+|true|false)$')
+HEX8 = re.compile(r'^[0-9a-f]{8}$')
+STORY_CUT = ('lucia',)            # whose story styles take the hairstyle row out (Lucia's saves are the evidence)
+ROW_KEPT = '%s: the barber hairstyle row was left as it is, because %s %s.'
+# 1.60.0 (piercings): several rows come out together (cut_style), so 'several' is no longer a reason to keep them
+ROW_SEVERAL = ('%s: %d barber hairstyle rows came out of %s inventory (%s). The game keeps one at most, and none beside '
+               'hair the barber doesn\'t sell. Putting %s own look back doesn\'t return them; the barber sells them again.')
+
+
+def several_note(label, who, kept):
+    """The log note for several hairstyle rows taken out together (cut_style's copy with 'several')."""
+    her = 'her' if who == 'lucia' else 'his'
+    return ROW_SEVERAL % (label, len(kept['items']), her, ', '.join(name(x) or x for x in kept['items']), her)
+ROW_WHY = {'several': "has more than one (Tools & hair's Remove button clears them)", 'kids': 'has rows under it',
+           'layout': "has one laid out differently from the game's rows, or an inventory Wockstar can't read"}
+
+
+def _inv_spans(t, who):
+    """(member spans of the character's inventory, of its main list's columns)."""
+    s, _ = fl.walk(t, fl.CODE, fl.key(items.SEC), items.K_INVS)
+    a, _ = fl.elements(t, s)[guns.NTH[who]]
+    mem = fl.members(t, a)
+    main = next(x for x in mem if x[0] == guns.LISTS[0])
+    return mem, fl.members(t, main[1])
+
+
+def style_row(t, who):
+    """The character's one hairstyle row and the copy that puts it back byte for byte ({'pos', 'row': [token of each
+    main-list column], 'at', 'entry': its Items index and token, 'n', 'items': the main list's and Items' lengths,
+    'item', 'guid'}), or (None, why) when there is no row ('none'), several ('several') or one with rows under it
+    ('kids'), or (1.60.0) the inventory can't be read ('layout': a look or a story style is still written, the row left)."""
+    try:
+        top, invs = guns._inventories(t)
+        st = _state(invs, who)
+    except (fl.FeatureError, KeyError, ValueError, IndexError, TypeError):
+        return None, 'layout'
+    rows = _rows(st, STYLE_SLOT)
+    if len(rows) != 1:
+        return None, 'none' if not rows else 'several'
+    r = rows[0]
+    if st.kids.get(r['guid']):
+        return None, 'kids'
+    mem, cols = _inv_spans(t, who)
+    toks = [items._array_tokens(t, cvs) for _, cvs, _ in cols]
+    n = len(toks[0])
+    if any(len(x) != n for x in toks) or not 0 <= r['pos'] < n:
+        return None, 'layout'
+    its = items._array_tokens(t, next(vs for k, vs, _ in mem if k == money.K_ITEMS))
+    want = (r['pos'] << 4) | 1
+    at = [i for i, x in enumerate(its) if int(x) == want]
+    if len(at) != 1:
+        return None, 'layout'
+    row = [x[r['pos']].decode() for x in toks]
+    if not all(ROW_TOKEN.match(x) for x in row + [its[at[0]].decode()]):
+        return None, 'layout'
+    return {'pos': r['pos'], 'row': row, 'at': at[0], 'entry': its[at[0]].decode(), 'n': n, 'items': len(its),
+            'item': '%08x' % r['item'], 'guid': str(r['guid'])}, None
+
+
+def _same_outside(t0, t1, who):
+    """Every inventory but the character's, and the section's other members, as they were."""
+    top0, invs0 = guns._inventories(t0)
+    top1, invs1 = guns._inventories(t1)
+    if {k: v for k, v in top0.items() if k != guns.K_INVS} != {k: v for k, v in top1.items() if k != guns.K_INVS}:
+        return False
+    return len(invs0) == len(invs1) and all(a == z for i, (a, z) in enumerate(zip(invs0, invs1)) if i != guns.NTH[who])
+
+
+def _several(t, who, keep):
+    """(1.60.0, piercings) The main-list positions and items of the character's hairstyle rows to take out when there are
+    several: every one, but the first naming a kept hairstyle. (None, why) when one has rows under it ('kids') or the
+    inventory can't be read ('layout')."""
+    try:
+        top, invs = guns._inventories(t)
+        st = _state(invs, who)
+    except (fl.FeatureError, KeyError, ValueError, IndexError, TypeError):
+        return None, 'layout'
+    rows = _rows(st, STYLE_SLOT)
+    if any(st.kids.get(r['guid']) for r in rows):
+        return None, 'kids'
+    stay = next((r['guid'] for r in rows if '%08x' % r['item'] in keep), None)
+    out = [(r['pos'], '%08x' % r['item']) for r in rows if r['guid'] != stay]
+    return (out, None) if out else (None, 'same')
+
+
+def cut_style(t, who, keep=()):
+    """(the inventory text without the character's hairstyle row, the copy of it) or (t, None, why): items.py's Remove
+    write, checked the same way. keep: hairstyles whose row stays (the row already names the hair the look writes).
+    1.60.0 (piercings, module docstring SEVERAL HAIRSTYLE ROWS): several rows all come out (the first naming a kept
+    hairstyle stays); the copy is then {'several': True, 'item': the first taken out, 'items': all of them}, which
+    can't put them back (Put back leaves them out)."""
+    copy, why = style_row(t, who)
+    if copy is None and why == 'several':
+        cut, why = _several(t, who, keep)
+        if cut is None:
+            return t, None, why
+        pos = [p for p, _ in cut]
+        copy = {'several': True, 'item': cut[0][1], 'items': [x for _, x in cut]}
+    elif copy is None:
+        return t, None, why
+    elif copy['item'] in keep:
+        return t, None, 'same'
+    else:
+        pos = [copy['pos']]
+    top, invs = guns._inventories(t)
+    inv = invs[guns.NTH[who]]
+    t2 = items._remove_edit(t, guns.NTH[who], inv, pos)
+    if not _same_outside(t, t2, who):
+        raise fl.FeatureError('verify_failed')
+    items._remove_verify(inv, guns._inventories(t2)[1][guns.NTH[who]], who, pos)
+    return t2, copy, None
+
+
+def put_style(t, who, copy):
+    """The inventory text with the kept hairstyle row back in its place, every token as it was (the way back of
+    cut_style), or t when the row is there. restore_mismatch when another row is there or the inventory changed."""
+    top, invs = guns._inventories(t)
+    inv = invs[guns.NTH[who]]
+    st = _state(invs, who)
+    rows = _rows(st, STYLE_SLOT)
+    if rows:
+        if len(rows) == 1 and str(rows[0]['guid']) == copy['guid'] and '%08x' % rows[0]['item'] == copy['item']:
+            return t
+        raise fl.FeatureError('restore_mismatch', 'hairstyle row')
+    mem, cols = _inv_spans(t, who)
+    toks = [items._array_tokens(t, cvs) for _, cvs, _ in cols]
+    ivs = next(vs for k, vs, _ in mem if k == money.K_ITEMS)
+    its = items._array_tokens(t, ivs)
+    pos = copy['pos']
+    if (len(cols) != len(copy['row']) or any(len(x) != copy['n'] - 1 for x in toks) or len(its) != copy['items'] - 1
+            or not 0 <= pos < copy['n'] or not 0 <= copy['at'] < copy['items']):
+        raise fl.FeatureError('restore_mismatch', 'hairstyle row')
+    new_its = []
+    for x in its:
+        e = int(x)
+        new_its.append(b'%d' % (((e >> 4) + 1) << 4 | 1) if e & 0xf == 1 and e >> 4 >= pos else x)
+    new_its.insert(copy['at'], copy['entry'].encode())
+    t2 = t
+    for (ck, cvs, _), old, tok in reversed(list(zip(cols, toks, copy['row']))):
+        t2 = items._rewrite_array(t2, cvs, old[:pos] + [tok.encode()] + old[pos:])
+    t2 = items._rewrite_array(t2, ivs, new_its) if ivs < cols[0][1] else t2
+    if ivs > cols[0][1]:                     # Items after the main list: its span moved with the columns' new tokens
+        mem2, _ = _inv_spans(t2, who)
+        t2 = items._rewrite_array(t2, next(vs for k, vs, _ in mem2 if k == money.K_ITEMS), new_its)
+    # the check: the parsed inventory is the old one with exactly this row and Items entry back, and the game's rules hold
+    import copy as cp
+    exp = cp.deepcopy(inv)
+    for (ck, _, _), tok in zip(cols, copy['row']):
+        v = exp[guns.LISTS[0]][ck]
+        (v if isinstance(v, list) else v['$data']).insert(pos, json.loads(tok))
+    iv = exp[money.K_ITEMS]
+    (iv if isinstance(iv, list) else iv['$data'])[:] = [int(x) for x in new_its]
+    got = guns._inventories(t2)[1][guns.NTH[who]]
+    if got != exp or not _same_outside(t, t2, who):
+        raise fl.FeatureError('verify_failed')
+    back, _ = style_row(t2, who)
+    if back is None or back['guid'] != copy['guid'] or back['item'] != copy['item']:
+        raise fl.FeatureError('verify_failed')
+    return t2

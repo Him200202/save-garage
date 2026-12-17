@@ -155,7 +155,13 @@ class AddByCode(unittest.TestCase):
             b = f.read()
         out, log = B.apply(b, {'lucia': {'style': NPC_HAIR}})
         self.assertEqual((log[0]['source'], log[0]['row']), ('npc', False))
-        self.assertEqual(fl.Save(out).text(money.SEC_INV), fl.Save(b).text(money.SEC_INV))   # the inventory as it was
+        # 1.59.2 (hairfix): hair the barber doesn't sell takes Lucia's one hairstyle row out, as the game does; nothing
+        # else in the inventory changes
+        before, after = B.style_row(fl.Save(b).text(money.SEC_INV), 'lucia'), B.style_row(fl.Save(out).text(money.SEC_INV), 'lucia')
+        if before[0] is not None:
+            self.assertEqual(after, (None, 'none'))
+        else:
+            self.assertEqual(fl.Save(out).text(money.SEC_INV), fl.Save(b).text(money.SEC_INV))
         hair = [kits for kits in looks(out, 'lucia').values() if any(SH.is_style(k) for k in kits)]
         self.assertTrue(hair and all(int(NPC_HAIR, 16) in kits for kits in hair))
         self.assertEqual(looks(out, 'jason'), looks(b, 'jason'))
@@ -270,7 +276,7 @@ class NpcHair(unittest.TestCase):
                 self.assertEqual(worn[i], {('fr1', model + '_full')})
 
     def test_names_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 15)
         keys = [n for _, n, _, _ in SH.NPC_STYLES] + ['Other characters', 'Add by item code', TP.NO_LUCIA_MASCOT,
                                                       'Wockstar doesn’t know this code', 'How do I add an item by its code?']
         for k in keys:
@@ -283,7 +289,7 @@ class NpcHair(unittest.TestCase):
 
 class Words(unittest.TestCase):
     def test_new_page_text_in_every_language(self):
-        """Every sentence the new parts show (IC_SEEN and the plain strings next to them) is in all 13 languages."""
+        """Every sentence the new parts show (IC_SEEN and the plain strings next to them) is in all 14 languages."""
         block = APP[APP.index('// ---- Add by item code'):APP.index('// ---- Equip item by hash')]
         found = {x for x in re.findall(r"'([A-Z(][^'`$]*?[.:?)A-Za-z])'", block) if ' ' in x}
         tpl = lambda s: re.sub(r'(?<![A-Za-z0-9.])\d+(?![A-Za-z0-9])', '{0}', s)

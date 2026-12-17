@@ -27,7 +27,7 @@ from test_vehicle_share import car_save, with_compendium, err
 
 M32 = 0xffffffff
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN']
+LANGS = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW']
 SULTAN, BISON, BUFFALO = g.J('sultan'), g.J('bison1800'), g.J('buffalo6')
 VCPD = 0x888559ca                                        # the '19 Buffalo's Vice City Police livery (garagepolicekit)
 STRINGS = ('Its livery is another model’s:',
@@ -78,6 +78,14 @@ def new_key(before, out):
     return next(c['key'] for c in g.read(out)['vehicles'] if c['key'] not in old)
 
 
+def with_trunk(car):
+    """The car as an import writes it: a code with no trunk row gets its model's (POLICE TRUNKS, garage.py, 1.59.1)."""
+    size = g.MODELS[int(car['model'], 16)]['trunk']
+    if not size or any(int(r[1], 16) == g.S_TRUNK for r in car['rows']):
+        return car
+    return dict(car, rows=car['rows'] + [['%08x' % g.TRUNK_ITEM[size], '%08x' % g.S_TRUNK, False, 1]])
+
+
 def free_spot(b):
     return next(s['id'] for s in g.read(b)['spots'] if s['free'])
 
@@ -97,7 +105,7 @@ class PoliceSultanLivery(unittest.TestCase):
             key = next(e for e in log if e.get('step') == 'shared')['key']
             self.assertEqual(words_of(out, key), words_of(src, '00001001'), target)
             self.assertEqual(spec_of(out, key), g.J('sultan_base_spec') & M32)
-            self.assertEqual(vs.export(out, key)['car'], x['car'])
+            self.assertEqual(vs.export(out, key)['car'], with_trunk(x['car']))
 
     def test_the_card_names_another_models_livery(self):
         x = vs.export(police_sultan(), '00001001')
@@ -137,7 +145,7 @@ class PoliceSpec(unittest.TestCase):
             self.assertEqual(spec_of(out, key), g.POLICE_SPEC[BISON] & M32, target)
             self.assertIn(liv, words_of(out, key))
             self.assertEqual(words_of(out, key), words_of(src, '00001001'))
-            self.assertEqual(vs.export(out, key)['car'], x['car'])
+            self.assertEqual(vs.export(out, key)['car'], with_trunk(x['car']))
             car = next(c for c in g.read(out)['vehicles'] if c['key'] == key)
             self.assertTrue(car['policeSpec'])
         # the same import again with the spot it took changes nothing
@@ -237,7 +245,7 @@ class Corpus(unittest.TestCase):
                 liveried += 1
                 out, log = g.apply(target, {'shared': [{'code': x['code'], 'spot': free[0]}], 'experimental': True})
                 key = next(e for e in log if e.get('step') == 'shared')['key']
-                self.assertEqual(vs.export(out, key)['car'], x['car'], (p, c['key']))
+                self.assertEqual(vs.export(out, key)['car'], with_trunk(x['car']), (p, c['key']))
         self.assertGreater(liveried, 0)
 
 

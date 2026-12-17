@@ -1,6 +1,6 @@
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """1.57.0 (branch keynote-157, GitHub #295 and #290, lilhooka, the Mac zip of 1.56.0): the send-back page kept saying
-"GarlicSaves' key service is slow or busy" while Show details said Save Garage's backup key service had answered in
+"GarlicSaves' key service is slow or busy" while Show details said Wockstar's backup key service had answered in
 1.2 s; the PS5 then read the save list and stopped at File 0 of 8 because a GTA VI save was still on it (CE-120064-3),
 and the card that said so went again when the PS5 connected once more. The player and support read it as a GarlicSaves
 outage.
@@ -73,7 +73,7 @@ class Page(unittest.TestCase):
             'garlic': key_line(None, 1.8), 'late': key_line(None, 31.0, late=30),
             'noWorker': key_line(None, 30.0, answered=None),
         }
-        self.assertTrue(lines['backup'].startswith("Key service: Save Garage's backup key service answered in 1.2 s"), lines['backup'])
+        self.assertTrue(lines['backup'].startswith("Key service: Wockstar's backup key service answered in 1.2 s"), lines['backup'])
         self.assertTrue(lines['late'].startswith('Key service: answered too late'), lines['late'])
         script = r'''
 const S = {}; const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); const ic = n => `<i data-ic="${n}"></i>`;
@@ -204,11 +204,12 @@ console.log(JSON.stringify(out));
         self.assertIn('trackRefusal(job);\n    trackStall(job);', UI)
         self.assertIn('S.noFiles?.id === job.id) S.stall = null', UI)         # the network checklist waits behind it
         self.assertIn('keyBusyCard(keyBlock(st), true)', UI)
-        self.assertIn("uploading && keyBlock(st) && !sendKeys(job)?.by && !sendRefusal(job) ? keyBusyCard(keyBlock(st), true)", UI)
+        # 1.60.0 (sendkeys-160): not while the send-back waits before its PS5 step, whose own box says why
+        self.assertIn("uploading && job.stage !== 'key_gate' && keyBlock(st) && !sendKeys(job)?.by && !sendRefusal(job) ? keyBusyCard(keyBlock(st), true)", UI)
         self.assertEqual(UI.count(SLOW), 1)
 
     def test_words_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 15)
         for w in WORDS:
             self.assertIn(w, UI)
             for code, d in LANGS.items():

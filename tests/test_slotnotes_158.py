@@ -413,15 +413,15 @@ out.after = noteTag(S.state.slots[0]); out.calls = calls.length;
 
     def test_the_page_shows_it_in_each_list(self):
         uses = {
-            'the save picker': '<span class="t" data-no-i18n>${esc(missionName(x))}</span>${noteTag(x, true)}',
+            'the save picker': '`<span class="t" data-no-i18n>${esc(missionName(x))}</span>`}${noteTag(x, true)}',   # 1.59.0: a decrypting save shows "name shows once decrypted" instead
             'the save on its card': "${noteBlock(s, 'head')}",
             'the section bar': '${esc(missionName(s))}</h1>`}${noteTag(s)}',
-            'a download’s saves': "${noteTag({note: notes?.[name]}, true)}</button>",
+            'a download’s saves': "${noteTag({note: notes?.[name]}, true)}${saved(times[name], newest)}</button>",
             'saves edited on this computer': 'sub: noteOf(f) ? `<span class="dl-sub sn-sub">${noteTag(f, true)}</span>`',
-            'the Send back list': "${missionName(x) ? `: ${esc(missionName(x))}` : ''}${noteTag(x)}${saved(x.savedAt)}",
+            'the Send back list': "${missionName(x) ? `: ${esc(missionName(x))}` : ''}${noteTag(x)}${saved(x.savedAt, newest)}",
             'sent with edits, and the save bar': '<span data-no-i18n>${esc(missionName(s))}</span>${noteTag(s)}</span>`;',
             'Copy to other saves': '<span data-no-i18n>${esc(missionName(x))}</span>${noteTag(x)}${x.modified',
-            'Send to PS5 replaces': '${esc(missionName(target))}</span>${noteTag(target)}',
+            'Send to PS5 replaces': "${esc(missionName(x))}</span>` : ''}${noteTag(x)}`",   # 1.60.0 sendpick: the card's own save list
             'the redraw': "['edit', 'send'].includes(view) ? noteSig(st) : ''",
             'a new download closes the form': 'SN.edit = null;                          // 1.58.0 (#306)',
         }
@@ -435,7 +435,7 @@ out.after = noteTag(S.state.slots[0]); out.calls = calls.length;
 
 class Words(unittest.TestCase):
     def test_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 15)
         block = page_block()
         for w in WORDS:
             self.assertIn(w, UI)

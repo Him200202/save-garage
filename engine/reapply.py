@@ -23,7 +23,9 @@ HOW IT DECIDES
   page sends an inferred line's 'full'): that only raises the medal the map reads, which Raise to gold before 1.51.0
   and the counter pick never wrote (issue #117). The shooting ranges' 'full' (a verified line) writes each course's
   own medals in every range pool the game has made (SHOOTING RANGE RECORDS), so a save played on since, with more
-  pools, is offered it again.
+  pools, is offered it again. Since 1.60.0 (GitHub #366) the same write also unlocks the range cheats whose medal
+  counter reads 25 or more (activities2.py RANGE CHEATS), so a save Wockstar took to gold before, with the medals
+  but without Max Ammo, Infinite Ammo or No Reload, is offered it again too.
 
   Bret's target decks (an experiment, at its one level, the counter, with unverified_ok as the page sends it): Save
   Garage 1.56.0 set his contact page's counter and the percent to 15/15 but left the Total the progress menu reads
@@ -32,7 +34,7 @@ HOW IT DECIDES
   completed itself, with both counters at 15, is not.
 
   The shooting range rewards (1.57.0, rangerewards.py, an experiment; Discord "Firing Range", sviviid): a save whose
-  42 courses read gold but which never got the range rewards (Save Garage's gold, with no challenge started at each
+  42 courses read gold but which never got the range rewards (Wockstar's gold, with no challenge started at each
   range in the game since) is offered them under the key 'rangeRewards', part 'rangeRewards', with the pick the page
   sends ({'experimental': True, 'give': 'all'}). It is not a checklist line (the rewards count for none), so it is
   checked once after the lines. A save the game completed itself already holds them and is not offered.
@@ -41,7 +43,7 @@ HOW IT DECIDES
   where some were marked done by an editor (no best run in the stats, savedit.STUNT_RUN_BASES) without the tick the
   map's card shows (completionstate 3: a stunt jump's challenge, a base jump's par time), is offered under the key
   'stuntTicks', part 'stunts', with the pick {'groups': [ids], 'options': {option: True}} the page sends to
-  /api/stunt-edits. Save Garage 1.56.0's Mark all done wrote 1, so a save it completed is offered it; a save whose
+  /api/stunt-edits. Wockstar 1.56.0's Mark all done wrote 1, so a save it completed is offered it; a save whose
   jumps were all done in the game is not (the jumps the player landed without the challenge stay the player's).
   Like the range rewards, it is checked once after the lines.
 

@@ -398,7 +398,7 @@ export function createTiles(B, opts = {}) {
 }
 
 // ------------------------------------------------------------------------------------------- the game's own visuals
-// The map art (on the Save Garage assets site under map/; never bundled), made from the game's own files:
+// The map art (on the Wockstar assets site under map/; never bundled), made from the game's own files:
 //   tiles/manifest.json  sg-slod-tiles/1: the game's textured low-detail world models as GLB tiles, one per 1024 m cell
 //                        and tier ({key, tier: 'slod4' | 'slod3', file (from tiles/), cell: [x0, y0, x1, y1] map
 //                        metres}); the coarser tier (slod4) for every cell in view, the finer one (slod3) near the

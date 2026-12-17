@@ -110,7 +110,8 @@ class Pieces(unittest.TestCase):
         for h in BOOTS:
             self.assertNotIn(h, items.TRY_ON)
             self.assertNotIn(h, P.BY_ID)
-            self.assertEqual(itemcode.lookup(h)['route'], 'none')
+            # 1.60.0 (npccodes): named as an NPC piece now ('npc'), which no way adds: still never offered
+            self.assertIn(itemcode.lookup(h)['route'], ('none', 'npc'))
 
     def test_families_names_notes(self):
         for p in P.SECURITY:
@@ -184,7 +185,7 @@ class Looks(unittest.TestCase):
                 self.assertFalse(worn & {int(g, 16) for g in GUARDS})           # no try-on piece added to a wardrobe
 
     def test_title_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 15)
         for lang, d in LANGS.items():
             with self.subTest(lang):
                 self.assertTrue(d.get('Security guard'))

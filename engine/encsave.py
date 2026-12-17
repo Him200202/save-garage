@@ -34,6 +34,7 @@ import struct
 import time
 import uuid
 import zipfile
+import zlib
 
 import xboxsave
 
@@ -167,7 +168,7 @@ def _read_zip(data):
         try:
             with z.open(i) as f:
                 b = f.read(MAX_IMAGE + 1)
-        except (zipfile.BadZipFile, ValueError, EOFError, NotImplementedError, RuntimeError, OSError):
+        except (zipfile.BadZipFile, ValueError, EOFError, NotImplementedError, RuntimeError, OSError, zlib.error):
             raise EncSaveError('enc_not_image', n) from None
         if not is_image(b):
             raise EncSaveError('enc_not_image', n)
@@ -491,7 +492,7 @@ def image_geometry(layout):
 # data region (block_count - fs_ext) that isn't a whole number of 16 blocks, fills its PFS at the 16 below it, and its
 # last step fails on every console, GarlicSaves' and the backup service's alike, every try. Each enc_cow_failed whose
 # Show details gave the counts was such an image: 162, 163 and 173 blocks (98, 99 and 109 + 64), saves edited with an
-# older Save Garage, which GarlicSaves had once packed into ~10.2 MiB images (pull request #87) and the 1.50.0 repair
+# older Wockstar, which GarlicSaves had once packed into ~10.2 MiB images (pull request #87) and the 1.50.0 repair
 # had made declare it (35 + 2 x 64 -> 99 + 64). Every geometry the game writes (64 + 64, 160 + 160, 48 + 48) has a
 # whole number and goes through, as does 96 + 64, the image someasshole's repair was tested with on a PS5. So an image
 # like that, on a PS5 geometry we know, is made the image the worker fills anyway: data region (block_count - fs_ext)

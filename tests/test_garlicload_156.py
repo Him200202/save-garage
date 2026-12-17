@@ -177,7 +177,7 @@ class OnDemand(unittest.TestCase):
         self.assertIsNotNone(s)
         self.assertNotIn('decrypt', s)
         self.assertEqual(s['subtitle'], 'Mission 0005')
-        self.assertTrue(s['draftKey'])
+        self.assertTrue(s['draftBase'])     # #517: the internal slot carries the content key; public_state scopes it to draftKey
         self.assertEqual(self.fake.calls.count(name), 1)
         self.assertFalse(app.request_decrypt(name))                 # decrypted: nothing to do
 
@@ -639,7 +639,7 @@ class Page(unittest.TestCase):
                                       '${nf.format(r.waiting)} saves aren’t decrypted yet, so they weren’t checked.',
                                       'Open a save to decrypt it.')):
             self.assertIn(js, self.JS)                              # the page's words (the numbers are {0} in the tables)
-        for lang in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr'):
+        for lang in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr'):
             table = json.loads((ROOT / 'ui' / 'i18n' / (lang + '.json')).read_text('utf-8'))
             for w in self.WORDS:
                 self.assertIn(w, table, (lang, w))
@@ -714,8 +714,11 @@ class KeyService(unittest.TestCase):
             self.assertEqual(app.public_state()['keyService']['why'], 'busy')
 
     def test_no_send_back_starts_while_the_keys_cant_come(self):
+        # with waiting in GarlicSaves' queue off; with it on, the send-back waits before its PS5 step instead (1.60.0,
+        # key_gate_wait, tests/test_sendkeys_160.py)
         self.health.keys(30.0, in_time=False)
         with tempfile.TemporaryDirectory() as d, patch.dict(app.STATE, {'console': CONSOLE, 'session': d, 'slots': []}), \
+                patch.object(app.G, 'queue_wait', 0), \
                 patch.dict(app.JOB, {'log': []}), patch.object(app, 'stage') as stage, \
                 patch.object(app, 'encrypt_pending', side_effect=AssertionError('nothing encrypted')), \
                 patch.object(app, 'spawn', side_effect=AssertionError('nothing sent')):
@@ -751,7 +754,7 @@ class KeyPage(unittest.TestCase):
         self.assertIn('keyBusyCard(keyBlock(st), true)', view)                # the pause during a send-back, with its time
 
     def test_words_in_every_language(self):
-        for lang in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr'):
+        for lang in ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr'):
             table = json.loads((ROOT / 'ui' / 'i18n' / (lang + '.json')).read_text('utf-8'))
             for w in self.WORDS:
                 self.assertIn(w, table, (lang, w))

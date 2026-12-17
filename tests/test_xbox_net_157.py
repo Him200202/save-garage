@@ -1,6 +1,6 @@
 """Xbox cloud requests that get no answer, 1.57.0.
 
-- GitHub #264 (astheypass, Save Garage 1.56.0, Xbox Series X): Download found the saves, then failed with
+- GitHub #264 (astheypass, Wockstar 1.56.0, Xbox Series X): Download found the saves, then failed with
   "ListContainers: network failure (OSError)" and the card said to check the internet connection. A bare OSError on a
   storage request is the pipe to the Xbox app's sign-in on this PC (the native broker) failing, not the internet, and
   each retry wrote to the same dead pipe.
@@ -421,7 +421,7 @@ class Cards(unittest.TestCase):
         block = js[js.index('    xbox_network: {'):js.index('    xbox_cloud_timeout: {')]
         keys |= {k for k in re.findall(r"'([^']+)'", block) if ' ' in k}
         files = sorted((ROOT / 'ui' / 'i18n').glob('*.json'))
-        self.assertEqual(len(files), 13)
+        self.assertEqual(len(files), 15)
         for f in files:
             d = json.loads(f.read_text('utf-8'))
             for k in keys:
